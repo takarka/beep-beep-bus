@@ -273,6 +273,29 @@ export const Icons = {
     g.lineStyle(s * 0.12, color, 1);
     g.strokeCircle(s * 0.2, -s * 0.2, s * 0.18);
   },
+  /** A tyre with a hub: "change the wheels". */
+  tyre(g: G, s: number, color: number = C.cream) {
+    g.lineStyle(s * 0.16, color, 1);
+    g.strokeCircle(0, 0, s * 0.3);
+    g.fillStyle(color, 1);
+    g.fillCircle(0, 0, s * 0.1);
+    g.lineStyle(s * 0.06, color, 1);
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + 0.4;
+      g.lineBetween(Math.cos(a) * s * 0.1, Math.sin(a) * s * 0.1, Math.cos(a) * s * 0.26, Math.sin(a) * s * 0.26);
+    }
+  },
+  /** A paint roller: "paint the stripe". */
+  roller(g: G, s: number, color: number = C.cream) {
+    g.fillStyle(color, 1);
+    g.fillRoundedRect(-s * 0.36, -s * 0.34, s * 0.62, s * 0.24, s * 0.08);
+    g.lineStyle(s * 0.07, color, 1);
+    g.lineBetween(s * 0.26, -s * 0.22, s * 0.34, -s * 0.22);
+    g.lineBetween(s * 0.34, -s * 0.22, s * 0.34, s * 0.06);
+    g.lineBetween(s * 0.34, s * 0.06, -s * 0.02, s * 0.06);
+    g.lineStyle(s * 0.1, color, 1);
+    g.lineBetween(-s * 0.02, s * 0.06, -s * 0.02, s * 0.36);
+  },
   /** Car horn: a flared trumpet with sound waves. */
   horn(g: G, s: number, color: number = C.cream) {
     g.fillStyle(color, 1);

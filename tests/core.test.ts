@@ -45,7 +45,7 @@ describe('design', () => {
   it('sanitizes garbage to a valid design', () => {
     expect(sanitizeDesign(null)).toEqual(DEFAULT_DESIGN);
     expect(sanitizeDesign({ body: 'long' }).body).toBe('bendy'); // old saves
-    expect(sanitizeDesign({ body: 'double' }).body).toBe('van'); // the double-decker became the van
+    expect(sanitizeDesign({ body: 'school' }).body).toBe('double'); // the school bus became the double-decker
     expect(sanitizeDesign({ body: 'rocket', doors: 9, number: 'ab12345' })).toMatchObject({
       body: 'city',
       doors: 2,
@@ -81,7 +81,8 @@ describe('bus layout', () => {
           });
           for (const w of L.windows) {
             expect(w.w).toBeGreaterThan(30);
-            for (const d of L.doors) expect(overlap(w.x, w.x + w.w, d.x, d.x + d.w)).toBe(false);
+            // a window may sit above a door (the upper deck of the double-decker), but never on top of it
+            for (const d of L.doors) expect(overlap(w.x, w.x + w.w, d.x, d.x + d.w) && overlap(w.y, w.y + w.h, d.y, d.y + d.h)).toBe(false);
           }
           expect(L.windows.length).toBeGreaterThan(0);
           expect(L.joint !== null).toBe(body === 'bendy');

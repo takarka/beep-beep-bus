@@ -39,7 +39,7 @@ export type AmbienceKind = 'rain' | 'snow' | 'night';
 const HORN_PRESETS: Record<BodyType, { notes: number[]; blasts: Array<[at: number, dur: number]>; filter: number; vol: number }> = {
   city: { notes: [330, 415, 247], blasts: [[0, 0.62]], filter: 2300, vol: 0.085 },
   bendy: { notes: [247, 311, 185], blasts: [[0, 0.85]], filter: 1900, vol: 0.095 },
-  school: { notes: [277, 349, 208], blasts: [[0, 0.7]], filter: 2100, vol: 0.09 },
+  double: { notes: [262, 330, 196], blasts: [[0, 0.75]], filter: 2000, vol: 0.09 },
   van: { notes: [494, 622], blasts: [[0, 0.17], [0.23, 0.2]], filter: 2800, vol: 0.075 },
 };
 

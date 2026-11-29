@@ -422,6 +422,125 @@ export class BusView extends Phaser.GameObjects.Container {
     });
   }
 
+  /** What the decor needs to know about the body (set while building). */
+  private decorGeo = { belt: 0, winBottom: 0 };
+  private paintG: G | null = null;
+  private paintTween: Phaser.Tweens.Tween | null = null;
+
+  /**
+   * The stripe / pattern along the side. `clipX`: only the part left of this x is drawn (the paint roller
+   * of the depot reveals the new colour from the back of the bus to the front).
+   */
+  private drawDecor(g: G, accent: number, clipX: number): void {
+    const d = this.design;
+    const L = this.layout;
+    const van = d.body === 'van';
+    const double = d.body === 'double';
+    const boxW = L.boxFrontX - L.backX;
+    const { belt, winBottom } = this.decorGeo;
+    const bandY = van ? belt + 4 : winBottom + 10;
+    const bandH = van ? L.bottom - 8 - bandY : L.bottom - 26 - bandY;
+    const strip = (x: number, y: number, w: number, h: number): void => {
+      const right = Math.min(x + w, clipX);
+      if (right > x) g.fillRect(x, y, right - x, h);
+    };
+    switch (d.decor) {
+      case 'stripe':
+        g.fillStyle(accent, 1);
+        if (van) strip(L.backX + 3, belt + 12, boxW - 6, 7);
+        else {
+          strip(L.backX + 3, bandY + bandH * 0.25, boxW - 6, Math.max(8, bandH * 0.4));
+          strip(L.backX + 3, L.top + 34 - 7, boxW - 6, 5);
+          if (double) strip(L.backX + 3, L.top + 100, boxW - 6, 7); // between the decks
+        }
+        break;
+      case 'dots':
+        g.fillStyle(accent, 0.9);
+        for (let x = L.backX + 30; x < L.boxFrontX - 24; x += 34) {
+          if (x > clipX) break;
+          g.fillCircle(x, bandY + bandH / 2 + ((x / 34) % 2 ? -4 : 4), Math.min(van ? 7 : 9, bandH * 0.32));
+          if (double) g.fillCircle(x, L.top + 103, 6);
+        }
+        break;
+      case 'stars':
+        for (let x = L.backX + 40; x < L.boxFrontX - 30; x += van ? 56 : 70) {
+          if (x > clipX) break;
+          drawStar(g, x, bandY + bandH / 2, Math.min(van ? 11 : 15, bandH * 0.5), accent, null);
+          if (double) drawStar(g, x + 20, L.top + 103, 9, accent, null);
+        }
+        break;
+      case 'none':
+        break;
+    }
+  }
+
+  /** Height (bus-local) of the middle of the stripe band, where the paint roller works. */
+  get stripeMidY(): number {
+    const L = this.layout;
+    const van = this.design.body === 'van';
+    const bandY = van ? this.decorGeo.belt + 4 : this.decorGeo.winBottom + 10;
+    const bandH = van ? L.bottom - 8 - bandY : L.bottom - 26 - bandY;
+    return van ? this.decorGeo.belt + 15 : bandY + bandH * 0.45;
+  }
+
+  /** The wheels of a given type (the others stay as they are). */
+  setWheels(type: WheelType): void {
+    this.design = { ...this.design, wheels: type };
+    const r = this.layout.wheelR;
+    for (const wg of this.wheels) {
+      wg.clear();
+      drawWheel(wg, type, r);
+    }
+  }
+
+  /** The wheel graphics, for animations (a spin, a pop off). */
+  get wheelViews(): readonly G[] {
+    return this.wheels;
+  }
+
+  /** A new stripe colour straight away. */
+  setStripe(color: number | null): void {
+    this.paintTween?.stop();
+    this.paintTween = null;
+    this.paintG?.destroy();
+    this.paintG = null;
+    this.setDesign({ ...this.design, stripe: color });
+  }
+
+  /**
+   * Paints the stripe in a new colour as a roller passes over the bus from the back to the front:
+   * the new colour is drawn up to the roller, the old one stays ahead of it. `onMove` gets the roller's
+   * position (bus-local x) and the stripe's height range, so the scene can draw the roller itself.
+   */
+  paintStripe(color: number, duration: number, onMove: (x: number) => void, onDone: () => void): void {
+    this.paintTween?.stop();
+    this.paintG?.destroy();
+    const L = this.layout;
+    const overlay = new Phaser.GameObjects.Graphics(this.scene);
+    // right above the body paint, below the windows and doors
+    this.bodyC.addAt(overlay, 1);
+    this.paintG = overlay;
+    const progress = { x: L.backX };
+    this.paintTween = this.scene.tweens.add({
+      targets: progress,
+      x: L.boxFrontX,
+      duration,
+      ease: 'Sine.easeInOut',
+      onUpdate: () => {
+        overlay.clear();
+        this.drawDecor(overlay, color, progress.x);
+        onMove(progress.x);
+      },
+      onComplete: () => {
+        this.paintG = null;
+        this.paintTween = null;
+        overlay.destroy();
+        this.setDesign({ ...this.design, stripe: color });
+        onDone();
+      },
+    });
+  }
+
   private build(): void {
     const d = this.design;
     const L = (this.layout = computeLayout(d));
@@ -429,7 +548,7 @@ export class BusView extends Phaser.GameObjects.Container {
     const ink = C.ink;
     const body = d.color;
     const bodyDark = shade(body, -0.22);
-    const accent = luminance(body) > 0.68 ? C.red : C.cream;
+    const accent = d.stripe ?? (luminance(body) > 0.68 ? C.red : C.cream);
 
     // Ground shadow
     const shadow = new Phaser.GameObjects.Graphics(scene);
@@ -445,23 +564,10 @@ export class BusView extends Phaser.GameObjects.Container {
     const H = L.bottom - L.top;
     const boxW = L.boxFrontX - L.backX;
     const van = d.body === 'van';
+    const double = d.body === 'double';
 
-    // Hood (school bus)
-    if (L.hood) {
-      g.fillStyle(body, 1);
-      g.lineStyle(5, ink, 1);
-      const hw = L.hood.x1 - L.hood.x0 + 12;
-      g.fillRoundedRect(L.hood.x0 - 12, L.hood.top, hw, L.bottom - L.hood.top, { tl: 4, tr: 26, bl: 4, br: 12 });
-      g.strokeRoundedRect(L.hood.x0 - 12, L.hood.top, hw, L.bottom - L.hood.top, { tl: 4, tr: 26, bl: 4, br: 12 });
-      g.lineStyle(3, bodyDark, 1);
-      for (let i = 0; i < 3; i++) {
-        const gx = L.hood.x0 + 14 + i * 12;
-        g.lineBetween(gx, L.hood.top + 14, gx, L.hood.top + 40);
-      }
-    }
-
-    // Roof unit (retro detail)
-    if (!van) {
+    // Roof unit (retro detail); the double-decker has a flat roof
+    if (!van && !double) {
       g.fillStyle(shade(body, -0.1), 1);
       g.lineStyle(4, ink, 1);
       const roofX = L.joint ? L.joint.x1 + 60 : L.backX + boxW * 0.3;
@@ -471,7 +577,7 @@ export class BusView extends Phaser.GameObjects.Container {
     }
 
     // Main body
-    const radii = { tl: 18, tr: L.hood ? 14 : 44, bl: 10, br: L.hood ? 4 : 14 };
+    const radii = double ? { tl: 24, tr: 34, bl: 10, br: 14 } : { tl: 18, tr: 44, bl: 10, br: 14 };
     const winBottom = Math.max(...L.windows.map((w) => w.y + w.h));
     // The van is two-tone: the paint you chose below the windows, a cream roof and nose above.
     const belt = winBottom + 10;
@@ -496,33 +602,12 @@ export class BusView extends Phaser.GameObjects.Container {
       g.fillRoundedRect(L.backX, L.top, boxW, H, radii);
       // Darker skirt along the bottom
       g.fillStyle(bodyDark, 1);
-      g.fillRoundedRect(L.backX + 2, L.bottom - 22, boxW - 4, 20, { tl: 2, tr: 2, bl: 9, br: L.hood ? 3 : 12 });
+      g.fillRoundedRect(L.backX + 2, L.bottom - 22, boxW - 4, 20, { tl: 2, tr: 2, bl: 9, br: 12 });
     }
 
     // Decor (drawn before windows/doors so they sit on top)
-    const bandY = van ? belt + 4 : winBottom + 10;
-    const bandH = van ? L.bottom - 8 - bandY : L.bottom - 26 - bandY;
-    switch (d.decor) {
-      case 'stripe':
-        g.fillStyle(accent, 1);
-        if (van) g.fillRect(L.backX + 3, belt + 12, boxW - 6, 7);
-        else {
-          g.fillRect(L.backX + 3, bandY + bandH * 0.25, boxW - 6, Math.max(8, bandH * 0.4));
-          g.fillRect(L.backX + 3, L.top + 34 - 7, boxW - 6, 5);
-        }
-        break;
-      case 'dots':
-        g.fillStyle(accent, 0.9);
-        for (let x = L.backX + 30; x < L.boxFrontX - 24; x += 34)
-          g.fillCircle(x, bandY + bandH / 2 + ((x / 34) % 2 ? -4 : 4), Math.min(van ? 7 : 9, bandH * 0.32));
-        break;
-      case 'stars':
-        for (let x = L.backX + 40; x < L.boxFrontX - 30; x += van ? 56 : 70)
-          drawStar(g, x, bandY + bandH / 2, Math.min(van ? 11 : 15, bandH * 0.5), accent, null);
-        break;
-      case 'none':
-        break;
-    }
+    this.decorGeo = { belt, winBottom };
+    this.drawDecor(g, accent, Infinity);
 
     // Body outline on top of decor
     g.lineStyle(5, ink, 1);

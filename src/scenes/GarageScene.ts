@@ -9,6 +9,7 @@ import {
   freshStatus,
   loadGarage,
   removeBus,
+  restyleBus,
   saveGarage,
   selectBus,
   updateBusStatus,
@@ -20,6 +21,7 @@ import { t } from "../i18n";
 import { Icons } from "../ui/draw";
 import { createScenery, currentEnv } from "../ui/scenery";
 import { Button, label } from "../ui/widgets";
+import type { DepotResult } from "./DepotScene";
 import { addAudioToggles } from "./MenuScene";
 
 const CARD_W = 340;
@@ -234,8 +236,9 @@ export class GarageScene extends Phaser.Scene {
       health: st.health,
       fuel: st.fuel,
       fuelActive: true,
-      onDone: (r: { health: number; fuel: number }) => {
-        saveGarage(updateBusStatus(garage, slot, { health: Math.max(st.health, r.health), fuel: Math.max(st.fuel, r.fuel) }));
+      onDone: (r: DepotResult) => {
+        const fixed = updateBusStatus(garage, slot, { health: Math.max(st.health, r.health), fuel: Math.max(st.fuel, r.fuel) });
+        saveGarage(restyleBus(fixed, slot, { wheels: r.wheels, stripe: r.stripe, decor: r.decor }));
         this.scene.start("Garage");
       },
     });

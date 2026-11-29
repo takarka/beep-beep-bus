@@ -4,7 +4,7 @@ import { themeForCity } from '../audio/musicThemes';
 import { voice } from '../audio/voice';
 import { BusView } from '../bus/BusView';
 import { DEFAULT_DESIGN, type BodyType } from '../bus/design';
-import { loadBusStatus, loadDesign, saveBusStatus } from '../bus/garage';
+import { loadBusStatus, loadDesign, loadGarage, restyleBus, saveBusStatus, saveGarage } from '../bus/garage';
 import { DRIVE_SCALE } from '../bus/geometry';
 import { getSettings, updateSettings } from '../core/settings';
 import { C, GAME_H, GAME_W } from '../config';
@@ -34,6 +34,7 @@ import { cityForLevel, landmarkForLevel } from '../core/campaign';
 import { drawLandmark } from '../ui/landmarks';
 import { drawLandmarkBig } from '../ui/landmarkScenes';
 import { Walkers } from '../traffic/Walkers';
+import type { DepotResult } from './DepotScene';
 import { TrafficManager } from '../traffic/TrafficManager';
 import { BUMP, CHILDREN, LOW_FUEL, MAX_FUEL, MAX_HEALTH, NITRO, bumpDamage, bumpResult, childrenZoneResult, conditionOf, crashDamage, fuelPerformance, fuelUse, nitroStep, performanceFor, REVERSE } from '../core/rules';
 import { LaneTraffic, type LaneCrash } from '../traffic/LaneTraffic';
@@ -1479,13 +1480,19 @@ export class DriveScene extends Phaser.Scene {
       health: this.health,
       fuel: this.fuel,
       fuelActive: this.fuelActive,
-      onDone: (r: { health: number; fuel: number }) => this.closeDepot(st, health0, r),
+      onDone: (r: DepotResult) => this.closeDepot(st, health0, r),
     });
     this.scene.sleep();
   }
 
-  private closeDepot(st: StationRt, health0: number, r: { health: number; fuel: number }): void {
+  private closeDepot(st: StationRt, health0: number, r: DepotResult): void {
     this.scene.wake();
+    // new wheels / a new stripe colour from the depot: show them and keep them for this bus
+    const look = this.bus.design;
+    if (r.wheels !== look.wheels) this.bus.setWheels(r.wheels);
+    if (r.stripe !== look.stripe || r.decor !== look.decor) this.bus.setDesign({ ...this.bus.design, stripe: r.stripe, decor: r.decor });
+    const garage = loadGarage();
+    saveGarage(restyleBus(garage, garage.current, { wheels: r.wheels, stripe: r.stripe, decor: r.decor }));
     this.health = Math.min(MAX_HEALTH, Math.max(health0, r.health));
     this.bus.setDamage(1 - this.health / MAX_HEALTH);
     this.refreshHealthBar();

@@ -1,4 +1,4 @@
-export const BODY_TYPES = ['city', 'bendy', 'van', 'school'] as const;
+export const BODY_TYPES = ['city', 'bendy', 'van', 'double'] as const;
 export const DOOR_COUNTS = [1, 2, 3] as const;
 export const WHEEL_TYPES = ['classic', 'sport', 'big', 'retro'] as const;
 export const LIGHT_TYPES = ['round', 'square', 'eyes', 'star'] as const;
@@ -6,6 +6,9 @@ export const DECOR_TYPES = ['none', 'stripe', 'dots', 'stars'] as const;
 export const BUS_COLORS = [
   0xe63946, 0xf4a261, 0xffd23f, 0x57cc99, 0x3a86ff, 0x9b5de5, 0xf15bb5, 0xf1ead8,
 ] as const;
+
+/** Colours for the stripe / pattern along the side (changed at the depot). */
+export const STRIPE_COLORS = [0xe63946, 0xf4a261, 0xffd23f, 0x57cc99, 0x3a86ff, 0x9b5de5, 0xf15bb5, 0xf1ead8, 0x2d2a32] as const;
 
 export type BodyType = (typeof BODY_TYPES)[number];
 export type DoorCount = (typeof DOOR_COUNTS)[number];
@@ -20,6 +23,8 @@ export interface BusDesign {
   color: number;
   lights: LightType;
   decor: DecorType;
+  /** Colour of the stripe / pattern; null = chosen automatically to suit the paint. */
+  stripe: number | null;
   /** Bus number painted on the side and shown on the route board: 1–3 digits. */
   number: string;
 }
@@ -33,6 +38,7 @@ export const DEFAULT_DESIGN: Readonly<BusDesign> = {
   color: 0xffd23f,
   lights: 'round',
   decor: 'stripe',
+  stripe: null,
   number: '7',
 };
 
@@ -53,13 +59,14 @@ export function sanitizeDesign(raw: unknown): BusDesign {
       ? r.color
       : DEFAULT_DESIGN.color;
   return {
-    // Older saves: the plain "long" bus became the articulated one, the double-decker became the van.
-    body: oneOf(BODY_TYPES, r.body === 'long' ? 'bendy' : r.body === 'double' ? 'van' : r.body, DEFAULT_DESIGN.body),
+    // Older saves: the plain "long" bus became the articulated one, and the school bus became the double-decker.
+    body: oneOf(BODY_TYPES, r.body === 'long' ? 'bendy' : r.body === 'school' ? 'double' : r.body, DEFAULT_DESIGN.body),
     doors: oneOf(DOOR_COUNTS, r.doors, DEFAULT_DESIGN.doors),
     wheels: oneOf(WHEEL_TYPES, r.wheels, DEFAULT_DESIGN.wheels),
     color,
     lights: oneOf(LIGHT_TYPES, r.lights, DEFAULT_DESIGN.lights),
     decor: oneOf(DECOR_TYPES, r.decor, DEFAULT_DESIGN.decor),
+    stripe: typeof r.stripe === 'number' && Number.isInteger(r.stripe) && r.stripe >= 0 && r.stripe <= 0xffffff ? r.stripe : null,
     number: normalizeNumber(r.number),
   };
 }

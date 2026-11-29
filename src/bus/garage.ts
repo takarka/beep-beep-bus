@@ -84,6 +84,15 @@ export function updateBusStatus(g: Garage, slot: number, patch: Partial<BusStatu
   return { ...g, status };
 }
 
+/** Changes how a saved bus looks (new wheels, stripe colour) without touching its condition or which bus drives. */
+export function restyleBus(g: Garage, slot: number, patch: Partial<Pick<BusDesign, 'wheels' | 'stripe' | 'decor'>>): Garage {
+  const cur = g.slots[slot];
+  if (!Number.isInteger(slot) || !cur) return g;
+  const slots = g.slots.slice();
+  slots[slot] = sanitizeDesign({ ...cur, ...patch });
+  return { ...g, slots };
+}
+
 export const busCount = (g: Garage): number => g.slots.filter((s) => s !== null).length;
 
 /** First free slot, or the current one when the garage is full. */

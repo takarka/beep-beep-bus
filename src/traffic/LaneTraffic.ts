@@ -173,13 +173,14 @@ export class LaneTraffic {
     let scale: number;
     let cruise: number;
     if (kind === 'bus') {
-      const body = pick(this.rng, ['city', 'city', 'bendy', 'van'] as const);
+      const body = pick(this.rng, ['city', 'city', 'bendy', 'van', 'double'] as const);
       const design: BusDesign = {
         body,
         doors: 2,
         wheels: 'classic',
         color: pick(this.rng, BUS_COLORS),
         lights: 'round',
+        stripe: null,
         decor: pick(this.rng, ['none', 'stripe', 'dots', 'stars'] as const),
         number: String(randInt(this.rng, 1, 99)),
       };

@@ -96,3 +96,48 @@ describe('garage', () => {
     expect(g.status[1]).toEqual(freshStatus()); // empty slot always resets to fresh
   });
 });
+
+import { BODY_TYPES, STRIPE_COLORS, sanitizeDesign } from '../src/bus/design';
+import { restyleBus } from '../src/bus/garage';
+import { computeLayout } from '../src/bus/geometry';
+
+describe('double-decker and look changes', () => {
+  it('the fourth body is the double-decker; old school buses and long buses are converted', () => {
+    expect(BODY_TYPES).toEqual(['city', 'bendy', 'van', 'double']);
+    expect(sanitizeDesign({ body: 'school' }).body).toBe('double');
+    expect(sanitizeDesign({ body: 'double' }).body).toBe('double');
+    expect(sanitizeDesign({ body: 'long' }).body).toBe('bendy');
+    expect(sanitizeDesign({ body: 'spaceship' }).body).toBe('city');
+  });
+
+  it('the stripe colour is optional and always valid', () => {
+    expect(sanitizeDesign({}).stripe).toBeNull();
+    expect(sanitizeDesign({ stripe: 0x3a86ff }).stripe).toBe(0x3a86ff);
+    expect(sanitizeDesign({ stripe: -5 }).stripe).toBeNull();
+    expect(sanitizeDesign({ stripe: 'red' }).stripe).toBeNull();
+    expect(STRIPE_COLORS.length).toBeGreaterThanOrEqual(8);
+  });
+
+  it('has two decks: doors only down below, a row of windows up above', () => {
+    const L = computeLayout({ body: 'double', doors: 2, wheels: 'classic' });
+    const city = computeLayout({ body: 'city', doors: 2, wheels: 'classic' });
+    expect(L.height).toBeGreaterThan(city.height * 1.3);
+    const upper = L.windows.filter((w) => w.y < L.top + 100);
+    const lower = L.windows.filter((w) => w.y >= L.top + 100);
+    expect(upper.length).toBeGreaterThanOrEqual(4);
+    expect(lower.length).toBeGreaterThanOrEqual(1);
+    for (const d of L.doors) expect(d.y).toBeGreaterThan(L.top + 100); // doors on the lower deck
+    for (const w of L.windows) expect(w.x + w.w).toBeLessThanOrEqual(L.boxFrontX);
+  });
+
+  it('wheels and stripe can be changed without touching anything else', () => {
+    const g = putBus(emptyGarage(), 0, { ...DEFAULT_DESIGN, body: 'double' });
+    const g2 = restyleBus(updateBusStatus(g, 0, { health: 40, fuel: 30 }), 0, { wheels: 'big', stripe: 0xe63946 });
+    expect(g2.slots[0]!.wheels).toBe('big');
+    expect(g2.slots[0]!.stripe).toBe(0xe63946);
+    expect(g2.slots[0]!.body).toBe('double');
+    expect(g2.slots[0]!.doors).toBe(DEFAULT_DESIGN.doors);
+    expect(g2.status[0]).toEqual({ health: 40, fuel: 30 });
+    expect(restyleBus(g, 1, { wheels: 'big' })).toEqual(g); // an empty slot stays empty
+  });
+});

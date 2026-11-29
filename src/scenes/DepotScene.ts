@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { audio } from '../audio/AudioEngine';
-import { BusView } from '../bus/BusView';
-import type { BusDesign } from '../bus/design';
+import { BusView, drawWheel } from '../bus/BusView';
+import { STRIPE_COLORS, WHEEL_TYPES, type BusDesign, type DecorType, type WheelType } from '../bus/design';
 import { BODY_SIZE } from '../bus/geometry';
 import { planParts, type Part } from '../bus/parts';
 import { C, GAME_H, GAME_W } from '../config';
@@ -16,7 +16,16 @@ export interface DepotData {
   fuel: number;
   fuelActive: boolean;
   /** Called when the child drives on, with the state of the bus. */
-  onDone: (result: { health: number; fuel: number }) => void;
+  onDone: (result: DepotResult) => void;
+}
+
+/** What the child leaves the depot with: the bus's condition and tank, and its new look. */
+export interface DepotResult {
+  health: number;
+  fuel: number;
+  wheels: WheelType;
+  stripe: number | null;
+  decor: DecorType;
 }
 
 const FLOOR_Y = 585;
@@ -54,6 +63,13 @@ export class DepotScene extends Phaser.Scene {
   private celebrated = false;
   private hadParts = false;
   private left = false;
+  private wheelsNow: WheelType = 'classic';
+  private stripeNow: number | null = null;
+  private decorNow: DecorType = 'stripe';
+  private pickerKind: 'wheels' | 'paint' | null = null;
+  private picker: Phaser.GameObjects.Container | null = null;
+  private tabs: Partial<Record<'wheels' | 'paint', Button>> = {};
+  private busy = false;
 
   constructor() {
     super('Depot');
@@ -67,6 +83,13 @@ export class DepotScene extends Phaser.Scene {
     this.markers = [];
     this.celebrated = false;
     this.left = false;
+    this.wheelsNow = data.design.wheels;
+    this.stripeNow = data.design.stripe;
+    this.decorNow = data.design.decor;
+    this.pickerKind = null;
+    this.picker = null;
+    this.tabs = {};
+    this.busy = false;
   }
 
   create(): void {
@@ -92,6 +115,8 @@ export class DepotScene extends Phaser.Scene {
 
     this.go = new Button(this, GAME_W - 110, 625, { r: 62, color: C.green, icon: (g, sz) => Icons.play(g, sz), onClick: () => this.leave() });
     label(this, GAME_W - 110, 698, t('depotGo'), { size: 22, strokeThickness: 5 });
+
+    this.createTabs();
 
     this.refresh();
     if (!this.hadParts) this.celebrated = true; // nothing to fix: no fanfare
@@ -328,6 +353,246 @@ export class DepotScene extends Phaser.Scene {
     if (this.fuel >= MAX_FUEL) audio.coin();
   }
 
+  // ---------------------------------------------------------------- wheels and paint
+
+  /** Two round buttons on the right wall: new wheels, new stripe colour. */
+  private createTabs(): void {
+    const mk = (kind: 'wheels' | 'paint', y: number, color: number, icon: (g: Phaser.GameObjects.Graphics, s: number) => void, text: string): void => {
+      const b = new Button(this, GAME_W - 70, y, { r: 38, color, icon, onClick: () => this.togglePicker(kind) });
+      this.tabs[kind] = b;
+      label(this, GAME_W - 70, y + 56, text, { size: 20, strokeThickness: 5 });
+    };
+    mk('wheels', 270, C.blue, (g, s) => Icons.tyre(g, s), t('depotWheels'));
+    mk('paint', 400, C.purple, (g, s) => Icons.roller(g, s), t('depotPaint'));
+  }
+
+  private togglePicker(kind: 'wheels' | 'paint'): void {
+    if (this.busy || this.left) return;
+    audio.click();
+    const same = this.pickerKind === kind;
+    this.closePicker();
+    if (same) return;
+    this.pickerKind = kind;
+    for (const [k, b] of Object.entries(this.tabs)) b?.setSelected(k === kind);
+    this.hint.setVisible(false);
+    this.openPicker(kind);
+  }
+
+  private closePicker(): void {
+    this.picker?.destroy();
+    this.picker = null;
+    this.pickerKind = null;
+    for (const b of Object.values(this.tabs)) b?.setSelected(false);
+    this.hint.setVisible(true);
+  }
+
+  /** A strip above the floor with the choices: four kinds of wheels, or nine colours. */
+  private openPicker(kind: 'wheels' | 'paint'): void {
+    const c = this.add.container(0, 0).setDepth(40);
+    const items: Array<{ key: string | number; draw: (g: Phaser.GameObjects.Graphics) => void; current: boolean; pick: () => void }> = [];
+    if (kind === 'wheels') {
+      for (const w of WHEEL_TYPES) {
+        items.push({
+          key: w,
+          current: w === this.wheelsNow,
+          draw: (g) => {
+            const r = 24;
+            g.setScale(1);
+            drawWheel(g, w, r);
+          },
+          pick: () => this.changeWheels(w),
+        });
+      }
+    } else {
+      for (const col of STRIPE_COLORS) {
+        items.push({
+          key: col,
+          current: col === this.stripeNow,
+          draw: (g) => {
+            g.fillStyle(col, 1);
+            g.lineStyle(4, C.ink, 1);
+            g.fillCircle(0, 0, 21);
+            g.strokeCircle(0, 0, 21);
+            g.fillStyle(0xffffff, 0.45);
+            g.fillCircle(-7, -7, 5);
+          },
+          pick: () => this.changePaint(col),
+        });
+      }
+    }
+    const pitch = kind === 'wheels' ? 92 : 62;
+    const w = items.length * pitch + 24;
+    const x0 = GAME_W / 2 + 20 - w / 2;
+    const y = 655;
+    const panel = this.add.graphics();
+    panel.fillStyle(C.cream, 0.97);
+    panel.lineStyle(5, C.ink, 1);
+    panel.fillRoundedRect(x0, y - 38, w, 76, 22);
+    panel.strokeRoundedRect(x0, y - 38, w, 76, 22);
+    c.add(panel);
+    items.forEach((it, i) => {
+      const ix = x0 + 12 + pitch / 2 + i * pitch;
+      const ring = this.add.graphics({ x: ix, y });
+      if (it.current) {
+        ring.lineStyle(6, C.green, 1);
+        ring.strokeCircle(0, 0, kind === 'wheels' ? 33 : 28);
+      }
+      const g = this.add.graphics({ x: ix, y });
+      it.draw(g);
+      const zone = this.add.zone(ix, y, pitch - 6, 70).setInteractive({ useHandCursor: true });
+      zone.on('pointerdown', () => it.pick());
+      this.tweens.add({ targets: [g, ring], scale: { from: 0.4, to: 1 }, duration: 220 + i * 25, ease: 'Back.easeOut' });
+      c.add([ring, g, zone]);
+    });
+    this.picker = c;
+  }
+
+  /** While something is being changed the repair rings step aside. */
+  private dimMarkers(on: boolean): void {
+    for (const m of this.markers) this.tweens.add({ targets: m.c, alpha: on ? 0.2 : 1, duration: 200 });
+  }
+
+  /**
+   * New wheels with a little show: a jack lifts the bus, the old wheels spin off and shrink away,
+   * the new ones pop out of nothing with a spin and sparks, and the bus drops back with a bounce.
+   */
+  private changeWheels(type: WheelType): void {
+    if (this.busy || this.left || type === this.wheelsNow) return;
+    this.busy = true;
+    this.closePicker();
+    this.dimMarkers(true);
+    const bus = this.bus;
+    const baseY = bus.y;
+    const s = bus.scaleX;
+    const lift = 26;
+
+    // the jack under the middle of the bus
+    const jack = this.add.container(bus.x, FLOOR_Y + 2).setDepth(9);
+    const jg = this.add.graphics();
+    jg.fillStyle(0x4a4650, 1);
+    jg.lineStyle(4, C.ink, 1);
+    jg.fillRoundedRect(-34, -8, 68, 12, 4);
+    jg.strokeRoundedRect(-34, -8, 68, 12, 4);
+    jg.fillStyle(C.orange, 1);
+    jg.fillRect(-12, -lift - 6, 24, lift);
+    jg.strokeRect(-12, -lift - 6, 24, lift);
+    jack.add(jg);
+    jack.setScale(1, 0.1);
+    audio.clank();
+    this.tweens.add({ targets: jack, scaleY: 1, duration: 320, ease: 'Sine.easeOut' });
+    this.tweens.add({ targets: bus, y: baseY - lift, duration: 320, ease: 'Sine.easeOut' });
+
+    const wheels = bus.wheelViews;
+    const xs = wheels.map((w) => bus.x + w.x * s);
+    // old wheels: spin and shrink away one after another
+    wheels.forEach((w, i) => {
+      this.tweens.add({
+        targets: w,
+        rotation: w.rotation + Math.PI * 4,
+        scale: 0,
+        duration: 340,
+        delay: 360 + i * 130,
+        ease: 'Back.easeIn',
+        onStart: () => audio.clank(),
+        onComplete: () => this.spark(xs[i]!, baseY - lift - bus.layout.wheelR * s * 0.4, 10),
+      });
+    });
+    const swapAt = 360 + wheels.length * 130 + 360;
+    this.time.delayedCall(swapAt, () => {
+      bus.setWheels(type);
+      this.wheelsNow = type;
+      wheels.forEach((w) => w.setScale(0));
+      // new wheels: pop out with a spin, a little overshoot and sparkles
+      wheels.forEach((w, i) => {
+        this.tweens.add({
+          targets: w,
+          scale: 1,
+          rotation: w.rotation - Math.PI * 3,
+          duration: 420,
+          delay: i * 130,
+          ease: 'Back.easeOut',
+          onStart: () => {
+            audio.coin();
+            this.spark(xs[i]!, baseY - lift - bus.layout.wheelR * s * 0.4, 14);
+          },
+        });
+      });
+      // the bus comes down with a bounce, the jack goes back
+      const downAt = wheels.length * 130 + 380;
+      this.time.delayedCall(downAt, () => {
+        this.tweens.add({ targets: bus, y: baseY, duration: 520, ease: 'Bounce.easeOut' });
+        this.tweens.add({ targets: jack, scaleY: 0.1, duration: 260, onComplete: () => jack.destroy() });
+        this.time.delayedCall(380, () => {
+          audio.reward();
+          confetti(this, bus.x, FLOOR_Y - 40, 28);
+          this.dimMarkers(false);
+          this.busy = false;
+        });
+      });
+    });
+  }
+
+  /**
+   * New colour for the stripe: a paint roller rolls along the side of the bus from the back to the front,
+   * leaving the new colour behind it, with drops flying off. (A bus without a stripe gets one.)
+   */
+  private changePaint(color: number): void {
+    if (this.busy || this.left || color === this.stripeNow) return;
+    this.busy = true;
+    this.closePicker();
+    this.dimMarkers(true);
+    const bus = this.bus;
+    const s = bus.scaleX;
+    if (this.decorNow === 'none') {
+      this.decorNow = 'stripe';
+      bus.setDesign({ ...bus.design, decor: 'stripe' });
+    }
+    const roller = this.add.container(bus.x, bus.y).setDepth(12);
+    const rg = this.add.graphics();
+    rg.fillStyle(color, 1);
+    rg.lineStyle(4, C.ink, 1);
+    rg.fillRoundedRect(-9, -26, 18, 52, 6); // the fat roller across the stripe
+    rg.strokeRoundedRect(-9, -26, 18, 52, 6);
+    rg.fillStyle(0xffffff, 0.4);
+    rg.fillRect(-5, -22, 4, 44);
+    rg.lineStyle(5, C.ink, 1);
+    rg.lineBetween(0, -26, 0, -52); // the handle goes up
+    rg.lineStyle(9, 0x8a6a4a, 1);
+    rg.lineBetween(0, -52, 0, -92);
+    roller.add(rg);
+    roller.setAlpha(0);
+    this.tweens.add({ targets: roller, alpha: 1, duration: 200 });
+    audio.glug();
+    let drip = 0;
+    const midY = (): number => bus.y + bus.stripeMidY * s;
+    bus.paintStripe(
+      color,
+      1700,
+      (lx) => {
+        roller.setPosition(bus.x + lx * s, midY());
+        roller.setAngle(Math.sin(lx * 0.05) * 4);
+        if (++drip % 4 === 0) this.drop(bus.x + lx * s, midY() + 26, color);
+      },
+      () => {
+        this.stripeNow = color;
+        this.tweens.add({ targets: roller, alpha: 0, y: roller.y - 60, duration: 300, onComplete: () => roller.destroy() });
+        audio.reward();
+        this.spark(bus.x, midY(), 16);
+        this.tweens.add({ targets: bus, scaleY: s * 1.03, yoyo: true, duration: 140, onComplete: () => bus.setScale(s) });
+        this.dimMarkers(false);
+        this.busy = false;
+      },
+    );
+  }
+
+  /** A drop of paint falling off the roller. */
+  private drop(x: number, y: number, color: number): void {
+    const d = this.add.graphics({ x, y }).setDepth(11);
+    d.fillStyle(color, 1);
+    d.fillCircle(0, 0, 4);
+    this.tweens.add({ targets: d, y: y + 40 + Math.random() * 30, alpha: 0, scaleY: 1.6, duration: 450, ease: 'Quad.easeIn', onComplete: () => d.destroy() });
+  }
+
   // ---------------------------------------------------------------- readouts
 
   private refresh(): void {
@@ -366,7 +631,13 @@ export class DepotScene extends Phaser.Scene {
     if (this.left) return;
     this.left = true;
     audio.select();
-    const result = { health: Math.round(this.markers.length === 0 && this.hadParts ? MAX_HEALTH : Math.max(this.healthStart, this.health)), fuel: this.fuel };
+    const result: DepotResult = {
+      health: Math.round(this.markers.length === 0 && this.hadParts ? MAX_HEALTH : Math.max(this.healthStart, this.health)),
+      fuel: this.fuel,
+      wheels: this.wheelsNow,
+      stripe: this.stripeNow,
+      decor: this.decorNow,
+    };
     this.cameras.main.fadeOut(200, 45, 42, 50);
     this.cameras.main.once('camerafadeoutcomplete', () => {
       this.d.onDone(result);

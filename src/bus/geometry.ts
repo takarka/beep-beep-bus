@@ -16,12 +16,11 @@ export interface Rect {
 export interface BusLayout {
   backX: number;
   frontX: number;
-  /** Front of the passenger box (differs from frontX only for the school bus hood). */
+  /** Front of the passenger box. */
   boxFrontX: number;
   bottom: number;
   top: number;
   height: number;
-  hood: { x0: number; x1: number; top: number } | null;
   /** The accordion between the two sections of the articulated ("bendy") bus. */
   joint: { x0: number; x1: number } | null;
   wheelR: number;
@@ -40,17 +39,17 @@ export const BODY_SIZE = {
   bendy: { L: 800, H: 190 },
   /** A retro two-tone van (like the 1960s Volkswagen Transporter): short, tall, round. */
   van: { L: 340, H: 172 },
-  school: { L: 500, H: 190 },
+  /** A tall two-storey bus: a lower deck with the doors and an upper deck with its own windows. */
+  double: { L: 500, H: 285 },
 } as const;
 
 /** How big each body is drawn on the road, so the long bus doesn't hide the street ahead. */
-export const DRIVE_SCALE = { city: 0.8, bendy: 0.62, van: 0.85, school: 0.8 } as const;
+export const DRIVE_SCALE = { city: 0.8, bendy: 0.62, van: 0.85, double: 0.64 } as const;
 
 export const WHEEL_RADIUS = { classic: 36, sport: 36, big: 46, retro: 38 } as const;
 
 export const DOOR_W = 62;
 const VAN_DOOR_W = 52;
-const HOOD_LEN = 80;
 const GAP = 12;
 const WIN_GAP = 8;
 const WIN_TARGET_W = 84;
@@ -70,20 +69,20 @@ function splitWindows(a: number, b: number, y: number, h: number, out: Rect[], t
 export function computeLayout(d: Pick<BusDesign, 'body' | 'doors' | 'wheels'>): BusLayout {
   const { L, H } = BODY_SIZE[d.body];
   const r = WHEEL_RADIUS[d.wheels];
-  const school = d.body === 'school';
+  const double = d.body === 'double';
   const van = d.body === 'van';
   const bendy = d.body === 'bendy';
 
   const backX = -L / 2;
   const frontX = L / 2;
-  const boxFrontX = school ? frontX - HOOD_LEN : frontX;
+  const boxFrontX = frontX;
   const bottom = -Math.round(r * 0.6);
   const top = bottom - H;
   const joint = bendy ? { x0: backX + JOINT_AT, x1: backX + JOINT_AT + JOINT_W } : null;
 
   // Wheels: the articulated bus has a middle axle just behind the front section's doors.
   const rearWheel = backX + 82;
-  const frontWheel = school ? frontX - 46 : van ? frontX - 76 : frontX - 140;
+  const frontWheel = van ? frontX - 76 : frontX - 140;
   const wheelXs = [rearWheel];
   if (joint) wheelXs.push(joint.x1 + 70);
   wheelXs.push(frontWheel);
@@ -92,10 +91,10 @@ export function computeLayout(d: Pick<BusDesign, 'body' | 'doors' | 'wheels'>): 
   // Doors: the front door is always right behind the windshield, others fill the middle.
   // (The van's cab door sits above the front wheel, like on the real thing; it has a sliding door behind it.)
   const doorW = van ? VAN_DOOR_W : DOOR_W;
-  const doorTop = top + (van ? 26 : 38);
+  const doorTop = top + (van ? 26 : double ? 130 : 38);
   const doorBottom = bottom - 4;
   const doorH = doorBottom - doorTop;
-  const frontDoorX = boxFrontX - (school ? 14 : 26) - doorW;
+  const frontDoorX = boxFrontX - 26 - doorW;
   const slot = (a: number, b: number): Rect => ({ x: (a + b) / 2 - doorW / 2, y: doorTop, w: doorW, h: doorH });
 
   const doors: Rect[] = [];
@@ -108,7 +107,7 @@ export function computeLayout(d: Pick<BusDesign, 'body' | 'doors' | 'wheels'>): 
     if (d.doors >= 2) doors.push(slot(rearWheelEdge + GAP, frontWheel - r - GAP));
   } else {
     const regionStart = rearWheelEdge + GAP;
-    const regionEnd = school ? frontDoorX - GAP : frontWheel - r - GAP;
+    const regionEnd = frontWheel - r - GAP;
     if (d.doors === 3) {
       doors.push({ x: regionStart, y: doorTop, w: DOOR_W, h: doorH });
       const a = regionStart + DOOR_W + GAP;
@@ -121,8 +120,8 @@ export function computeLayout(d: Pick<BusDesign, 'body' | 'doors' | 'wheels'>): 
 
   // Windows fill the gaps between doors (and the accordion).
   const numberPanelW = van ? 50 : 70;
-  const winTop = top + (van ? 26 : 40);
-  const winH = van ? Math.round(H * 0.36) : Math.round(H * 0.42);
+  const winTop = top + (van ? 26 : double ? 150 : 40);
+  const winH = van ? Math.round(H * 0.36) : double ? 56 : Math.round(H * 0.42);
   const windows: Rect[] = [];
   const obstacles = doors.map((door) => ({ x0: door.x, x1: door.x + door.w }));
   if (joint) obstacles.push(joint);
@@ -133,9 +132,12 @@ export function computeLayout(d: Pick<BusDesign, 'body' | 'doors' | 'wheels'>): 
     cursor = o.x1 + WIN_GAP;
   }
 
-  const shieldTop = top + (van ? 14 : 18);
+  // The upper deck of the double-decker has a row of windows of its own, all along the bus.
+  if (double) splitWindows(backX + 24, boxFrontX - 26, top + 38, 54, windows, 66);
+
+  const shieldTop = top + (van ? 14 : double ? 136 : 18);
   const windshield: Rect = { x: boxFrontX - 22, y: shieldTop, w: 16, h: winTop + winH + 12 - shieldTop };
-  const routeSign: Rect = van ? { x: boxFrontX - 120, y: top + 6, w: 76, h: 18 } : { x: boxFrontX - 196, y: top + 8, w: 150, h: 24 };
+  const routeSign: Rect = van ? { x: boxFrontX - 120, y: top + 6, w: 76, h: 18 } : double ? { x: boxFrontX - 150, y: top + 10, w: 110, h: 20 } : { x: boxFrontX - 196, y: top + 8, w: 150, h: 24 };
   const numberBadge = van ? { x: backX + 30, y: winTop + winH / 2, r: 20 } : { x: backX + 38, y: winTop + winH / 2, r: 26 };
 
   return {
@@ -145,7 +147,6 @@ export function computeLayout(d: Pick<BusDesign, 'body' | 'doors' | 'wheels'>): 
     bottom,
     top,
     height: H,
-    hood: school ? { x0: boxFrontX, x1: frontX, top: bottom - Math.round(H * 0.48) } : null,
     joint,
     wheelR: r,
     wheelXs,
