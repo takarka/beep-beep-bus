@@ -93,8 +93,10 @@ const trees: Gen = (scene, env, p, key) => {
   const night = env.time === 'night';
   const winter = env.season === 'winter';
   const snow = night ? 0x9aa6c4 : 0xf4f8fb;
-  for (let x = 90; x < W - 60; x += randInt(rng, 170, 260)) {
-    if (rng() < 0.3) {
+  const river = env.zone === 'river';
+  const park = env.zone === 'park';
+  for (let x = 90; x < W - 60; x += river ? 250 : park ? randInt(rng, 110, 170) : randInt(rng, 170, 260)) {
+    if (river || (!park && rng() < 0.3) || (park && rng() < 0.12)) {
       // retro lamp post: glows at night
       g.fillStyle(night ? 0x2b2d44 : 0x4a4650, 1);
       g.fillRect(x - 4, 40, 8, Hh - 40);
@@ -935,7 +937,10 @@ export class Backdrop {
   private street: Phaser.GameObjects.TileSprite | null;
   private drift = 0;
 
+  private readonly scene: Phaser.Scene;
+
   constructor(scene: Phaser.Scene, opts: { street?: boolean; env?: Env } = {}) {
+    this.scene = scene;
     const env = opts.env ?? SUMMER_DAY;
     const p = paletteFor(env);
     const k = envKey(env);
@@ -970,6 +975,17 @@ export class Backdrop {
       opts.street === false
         ? null
         : scene.add.tileSprite(0, STREET_Y, GAME_W, 280, `street_${k}`).setOrigin(0).setScrollFactor(0).setDepth(-5);
+  }
+
+  /** Another street (a park, an embankment): the layers swap their pictures, the sky stays. */
+  setEnv(env: Env): void {
+    ensureEnvTextures(this.scene, env);
+    const k = envKey(env);
+    this.hills.setTexture(`hills_${k}`);
+    this.skyline.setTexture(`skyline_${k}`);
+    this.city.setTexture(`city_${k}`);
+    this.trees.setTexture(`trees_${k}`);
+    this.street?.setTexture(`street_${k}`);
   }
 
   private addStars(scene: Phaser.Scene, count: number): void {

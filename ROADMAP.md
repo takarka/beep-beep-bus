@@ -67,6 +67,12 @@
 5. **Gas station**: now only free petrol (no repair).
 6. **Texts** ru/kk/en, sounds from existing synth sounds, **tests** (parts, level), browser check on desktop and phone sizes.
 
+## ✅ Version 1.1: junction (first step, done)
+
+- A junction on the route from level 2: a crossroad screen seen from above, turn left (park street) or right (embankment), each with its own stops, lights, bridge, scenery and places on the road signs
+
+**Ideas for the next steps:** more than one junction per route, a third street ("straight on"), a reward for taking riders to the street they asked for, more street themes, a round trip back.
+
 ## 🔜 Version 0.2: mobile and polish (remaining)
 
 - [ ] Phone testing: button sizes, safe areas (notch), fullscreen on the first tap

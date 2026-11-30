@@ -51,8 +51,8 @@ export class TrafficManager {
   private vehicles: Vehicle[] = [];
   private rng: Rng = mulberry32(Math.floor(Math.random() * 1e9));
   private timer = 1.5;
-  private readonly zones;
-  private readonly bridges: readonly BridgeData[];
+  private zones;
+  private bridges: readonly BridgeData[];
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -60,6 +60,13 @@ export class TrafficManager {
   ) {
     this.zones = bumpZones(opts.bumps, false);
     this.bridges = opts.bridges ?? [];
+  }
+
+  /** The road goes on after a junction: more speed bumps and bridges to know about. */
+  extend(add: { bumps: readonly number[]; bridges: readonly BridgeData[] }): void {
+    this.opts.bumps = [...this.opts.bumps, ...add.bumps];
+    this.zones = bumpZones(this.opts.bumps, false);
+    this.bridges = [...this.bridges, ...add.bridges];
   }
 
   /** Puts a few vehicles on the road so it isn't empty at the start. */

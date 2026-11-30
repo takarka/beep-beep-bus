@@ -95,9 +95,23 @@ export const maxSpeedFor = (level: number): number => Math.min(340 + (Math.max(1
 /** The most people that may wait at one stop. */
 export const maxWaitingFor = (level: number): number => Math.min(3 + Math.floor(Math.max(1, level) / 3), 6);
 
-export function generateLevel(level: number, seed = level * 7919): LevelData {
+/** The two roads at a junction: a green park street (more stops) and a river embankment (more lights, a bridge). */
+export type BranchZone = 'park' | 'river';
+/** The places on each street, so the picture on the road sign tells the child where it leads. */
+export const BRANCH_PLACES: Record<BranchZone, readonly [StopPlace, StopPlace]> = {
+  park: ['park', 'circus'],
+  river: ['shop', 'school'],
+};
+
+/**
+ * `shape` makes a variant of the route for one side of a junction: the park street has one more stop and one
+ * light less, only park and circus stops; the embankment has one more light, always a bridge, only shop and school stops.
+ */
+export function generateLevel(level: number, seed = level * 7919, shape?: BranchZone): LevelData {
   const rng = mulberry32(seed);
-  const { stops, lights } = levelCounts(level);
+  const base = levelCounts(level);
+  const stops = shape === 'park' ? base.stops + 1 : shape === 'river' ? Math.max(2, base.stops - 1) : base.stops;
+  const lights = shape === 'park' ? Math.max(2, base.lights - 1) : shape === 'river' ? base.lights + 1 : base.lights;
 
   // Interleave: light, stop, light, stop…
   const kinds: Array<'stop' | 'light'> = [];
@@ -110,7 +124,7 @@ export function generateLevel(level: number, seed = level * 7919): LevelData {
   let x = FIRST_ITEM_X;
   let firstLight = true;
   // Assign each stop a theme so adjacent stops differ; later stops serve as destinations for earlier riders.
-  const placePool: StopPlace[] = [...STOP_PLACES];
+  const placePool: StopPlace[] = shape ? [...BRANCH_PLACES[shape]] : [...STOP_PLACES];
   for (let i = placePool.length - 1; i > 0; i--) {
     const j = randInt(rng, 0, i);
     [placePool[i], placePool[j]] = [placePool[j]!, placePool[i]!];
@@ -119,7 +133,7 @@ export function generateLevel(level: number, seed = level * 7919): LevelData {
   const dropOnlyIdx = level >= 2 && stops >= 4 ? randInt(rng, 1, stops - 2) : -1;
   let stopSeq = 0;
 
-  const wantBridge = hasBridgeFor(level);
+  const wantBridge = shape === 'river' ? true : shape === 'park' ? false : hasBridgeFor(level);
   const neededGaps =
     stationCountFor(level) +
     depotCountFor(level) +

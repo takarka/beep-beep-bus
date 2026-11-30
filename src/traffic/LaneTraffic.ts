@@ -106,8 +106,8 @@ export class LaneTraffic {
   private behindTimer: number;
   private ambulanceTimer: number;
   private readonly plan: ReturnType<typeof lanePlan>;
-  private readonly zones;
-  private readonly bridges: readonly BridgeData[];
+  private zones;
+  private bridges: readonly BridgeData[];
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -132,6 +132,15 @@ export class LaneTraffic {
 
   get enabled(): boolean {
     return this.plan.enabled;
+  }
+
+  /** The road goes on after a junction: more speed bumps, bridges, bus stops and parked cars. */
+  extend(add: { bumps: readonly number[]; bridges: readonly BridgeData[]; stops: readonly number[]; parked: readonly number[] }): void {
+    this.opts.bumps = [...this.opts.bumps, ...add.bumps];
+    this.zones = bumpZones(this.opts.bumps, true);
+    this.bridges = [...this.bridges, ...add.bridges];
+    this.opts.stops = [...(this.opts.stops ?? []), ...add.stops];
+    if (!this.opts.off) for (const px of add.parked) this.spawnParked(px);
   }
 
   /** One vehicle already ahead of us at the start, plus any parked cars on the route. */

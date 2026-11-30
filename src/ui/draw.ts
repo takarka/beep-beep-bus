@@ -273,6 +273,16 @@ export const Icons = {
     g.lineStyle(s * 0.12, color, 1);
     g.strokeCircle(s * 0.2, -s * 0.2, s * 0.18);
   },
+  /** A road that forks in two: "a junction". */
+  fork(g: G, s: number, color: number = C.cream) {
+    g.lineStyle(s * 0.14, color, 1);
+    g.lineBetween(0, s * 0.38, 0, -s * 0.02);
+    g.lineBetween(0, -s * 0.02, -s * 0.3, -s * 0.34);
+    g.lineBetween(0, -s * 0.02, s * 0.3, -s * 0.34);
+    g.fillStyle(color, 1);
+    g.fillTriangle(-s * 0.4, -s * 0.2, -s * 0.18, -s * 0.44, -s * 0.12, -s * 0.2);
+    g.fillTriangle(s * 0.4, -s * 0.2, s * 0.18, -s * 0.44, s * 0.12, -s * 0.2);
+  },
   /** A tyre with a hub: "change the wheels". */
   tyre(g: G, s: number, color: number = C.cream) {
     g.lineStyle(s * 0.16, color, 1);

@@ -16,6 +16,8 @@ export interface Env {
   fog?: boolean;
   /** Optional city theme for route scenery. */
   city?: CityId;
+  /** The street after a junction: a green park street or a river embankment (instead of the city blocks). */
+  zone?: 'park' | 'river';
 }
 
 /** What the child picked on the weather screen. `auto` = the setting changes with the level. */
@@ -63,7 +65,7 @@ export function resolveEnv(level: number, world: WorldSetting): Env {
 
 export const precipKind = (env: Env): 'rain' | 'snow' => (env.season === 'winter' ? 'snow' : 'rain');
 
-export const envKey = (env: Env): string => `${env.season}_${env.time}${env.city ? `_${env.city}` : ''}`;
+export const envKey = (env: Env): string => `${env.season}_${env.time}${env.city ? `_${env.city}` : ''}${env.zone ? `_${env.zone}` : ''}`;
 
 // ---------------------------------------------------------------- colours
 

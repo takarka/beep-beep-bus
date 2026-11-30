@@ -323,6 +323,8 @@ const WIDTH: Record<Kind, [number, number]> = { block: [130, 210], tower: [130, 
 
 /** The nearer buildings: all kinds, side by side, filling the texture exactly so it tiles. */
 export function makeCity(scene: Phaser.Scene, env: Env, p: Palette, key: string): void {
+  if (env.zone === 'park') return makeParkScape(scene, env, p, key);
+  if (env.zone === 'river') return makeRiverScape(scene, env, p, key);
   const g = make(scene);
   const rng = mulberry32(42 + (env.city === 'almaty' ? 1 : env.city === 'shymkent' ? 2 : env.city === 'astana' ? 3 : 0));
   const night = env.time === 'night';
@@ -375,5 +377,185 @@ export function makeSkyline(scene: Phaser.Scene, env: Env, p: Palette, key: stri
     x += w;
   }
   g.generateTexture(key, CITY_W, SKYLINE_H);
+  g.destroy();
+}
+
+// ---------------------------------------------------------------- the streets after a junction
+
+const WINTER = (env: Env): boolean => env.season === 'winter';
+
+/** A tree for the park: round or pointed, in the season's colours (bare and snowy in winter). */
+function parkTree(c: Ctx, x: number, base: number, size: number): void {
+  const { g, rng, p, env } = c;
+  const trunkH = 44 * size;
+  g.fillStyle(p.trunk, 1);
+  g.lineStyle(OUTLINE - 1, p.ink, 0.85);
+  g.fillRect(x - 6 * size, base - trunkH, 12 * size, trunkH);
+  g.strokeRect(x - 6 * size, base - trunkH, 12 * size, trunkH);
+  const leaf = pick(rng, p.foliage);
+  if (WINTER(env)) {
+    g.lineStyle(OUTLINE, p.ink, 0.85);
+    for (const [dx, dy] of [[-30, -70], [30, -70], [-14, -100], [14, -100], [0, -118]] as const) {
+      g.lineBetween(x, base - trunkH, x + dx * size, base - trunkH + dy * size * 0.6);
+      g.fillStyle(c.snow, 1);
+      g.fillCircle(x + dx * size, base - trunkH + dy * size * 0.6, 6 * size);
+    }
+    return;
+  }
+  g.fillStyle(leaf, 1);
+  if (rng() < 0.4) {
+    // a fir
+    for (let k = 0; k < 3; k++) {
+      const y0 = base - trunkH - k * 34 * size;
+      g.fillTriangle(x - (46 - k * 10) * size, y0, x + (46 - k * 10) * size, y0, x, y0 - 54 * size);
+      g.strokeTriangle(x - (46 - k * 10) * size, y0, x + (46 - k * 10) * size, y0, x, y0 - 54 * size);
+    }
+  } else {
+    g.fillCircle(x, base - trunkH - 30 * size, 46 * size);
+    g.strokeCircle(x, base - trunkH - 30 * size, 46 * size);
+    g.fillCircle(x - 28 * size, base - trunkH - 14 * size, 30 * size);
+    g.fillCircle(x + 28 * size, base - trunkH - 14 * size, 30 * size);
+    g.fillStyle(shade(leaf, 0.2), 1);
+    g.fillCircle(x - 14 * size, base - trunkH - 46 * size, 12 * size);
+  }
+}
+
+/** A gazebo, a striped circus tent or a Ferris wheel among the trees. */
+function parkFeature(c: Ctx, kind: number, x: number, base: number): void {
+  const { g, p } = c;
+  g.lineStyle(OUTLINE, p.ink, 0.85);
+  if (kind === 0) {
+    // gazebo
+    g.fillStyle(0xf6ecd3, 1);
+    for (const dx of [-44, -14, 14, 44]) g.fillRect(x + dx - 4, base - 70, 8, 70);
+    g.fillStyle(0xc4452d, 1);
+    g.fillTriangle(x - 64, base - 70, x + 64, base - 70, x, base - 130);
+    g.strokeTriangle(x - 64, base - 70, x + 64, base - 70, x, base - 130);
+    g.fillStyle(0xd9a76a, 1);
+    g.fillRect(x - 56, base - 12, 112, 12);
+  } else if (kind === 1) {
+    // a striped tent with a flag
+    const n = 6;
+    for (let i = 0; i < n; i++) {
+      g.fillStyle(i % 2 ? 0xffffff : 0xe63946, 1);
+      const x0 = x - 70 + (i * 140) / n;
+      const x1 = x - 70 + ((i + 1) * 140) / n;
+      g.fillTriangle(x0, base - 70, x1, base - 70, x, base - 140);
+      g.fillRect(x0, base - 70, x1 - x0, 70);
+    }
+    g.strokeRect(x - 70, base - 70, 140, 70);
+    g.fillStyle(0x4a4650, 1);
+    g.fillRect(x - 2, base - 168, 4, 30);
+    g.fillStyle(C_YELLOW, 1);
+    g.fillTriangle(x + 2, base - 168, x + 24, base - 160, x + 2, base - 152);
+    g.fillStyle(0x2d2a32, 1);
+    g.fillRoundedRect(x - 14, base - 40, 28, 40, { tl: 14, tr: 14, bl: 0, br: 0 });
+  } else {
+    // Ferris wheel
+    const cy = base - 112;
+    g.lineStyle(OUTLINE - 1, p.ink, 0.85);
+    g.lineBetween(x, cy, x - 40, base);
+    g.lineBetween(x, cy, x + 40, base);
+    g.strokeCircle(x, cy, 78);
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2;
+      g.lineBetween(x, cy, x + Math.cos(a) * 78, cy + Math.sin(a) * 78);
+      g.fillStyle([0xe63946, 0xffd23f, 0x3a86ff, 0x57cc99][k % 4]!, 1);
+      g.fillRoundedRect(x + Math.cos(a) * 78 - 10, cy + Math.sin(a) * 78 - 6, 20, 16, 4);
+    }
+    g.fillStyle(0xffffff, 1);
+    g.fillCircle(x, cy, 8);
+  }
+}
+const C_YELLOW = 0xffd23f;
+
+/** The green park street: groves of trees, a gazebo, a circus tent and a Ferris wheel. */
+function makeParkScape(scene: Phaser.Scene, env: Env, p: Palette, key: string): void {
+  const g = make(scene);
+  const rng = mulberry32(77);
+  const night = env.time === 'night';
+  const c: Ctx = { g, rng, p, env, night, snow: night ? 0x9aa6c4 : 0xf4f8fb };
+  // rolling green hills at the back
+  g.fillStyle(shade(p.hillNear, night ? -0.1 : 0.12), 1);
+  const pts: Phaser.Math.Vector2[] = [new Phaser.Math.Vector2(0, CITY_H)];
+  for (let x = 0; x <= CITY_W; x += 16) pts.push(new Phaser.Math.Vector2(x, 232 + Math.sin((x / CITY_W) * Math.PI * 4) * 26 + Math.sin((x / CITY_W) * Math.PI * 14) * 7));
+  pts.push(new Phaser.Math.Vector2(CITY_W, CITY_H));
+  g.fillPoints(pts, true);
+  const feature = [0, 1, 2];
+  let x = 60;
+  let f = 0;
+  while (x < CITY_W - 120) {
+    if (rng() < 0.26 && x > 200 && x < CITY_W - 360) {
+      parkFeature(c, feature[f++ % 3]!, x + 80, CITY_H);
+      x += 230;
+      continue;
+    }
+    parkTree(c, x, CITY_H, 0.8 + rng() * 0.6);
+    x += 62 + rng() * 78;
+  }
+  // low bushes along the bottom
+  g.fillStyle(pick(rng, p.foliage), 1);
+  g.lineStyle(3, p.ink, 0.8);
+  for (let bx = 20; bx < CITY_W; bx += 70 + rng() * 60) {
+    g.fillEllipse(bx, CITY_H - 12, 56, 28);
+    g.strokeEllipse(bx, CITY_H - 12, 56, 28);
+  }
+  g.generateTexture(key, CITY_W, CITY_H);
+  g.destroy();
+}
+
+/** The river embankment: a river with boats and the buildings of the far bank above it. */
+function makeRiverScape(scene: Phaser.Scene, env: Env, p: Palette, key: string): void {
+  const g = make(scene);
+  const rng = mulberry32(88);
+  const night = env.time === 'night';
+  const c: Ctx = { g, rng, p, env, night, snow: night ? 0x9aa6c4 : 0xf4f8fb };
+  const water = night ? 0x2a4a78 : WINTER(env) ? 0xc3dbe8 : 0x4eaee0;
+  const bank = 250;
+  // buildings of the far bank, standing on the embankment wall
+  let x = 0;
+  let last: Kind | null = null;
+  while (x < CITY_W) {
+    let kind: Kind = pick(rng, ['block', 'house', 'house', 'stepped', 'domed']);
+    if (kind === last) kind = 'house';
+    const [lo, hi] = WIDTH[kind];
+    let w = randInt(rng, lo, hi);
+    if (CITY_W - (x + w) < 120) w = CITY_W - x;
+    DRAW[kind](c, x, w, bank);
+    last = kind;
+    x += w;
+  }
+  // the embankment wall with a railing
+  g.fillStyle(0xb9a98a, 1);
+  g.lineStyle(OUTLINE, p.ink, 0.85);
+  g.fillRect(0, bank, CITY_W, 14);
+  g.lineBetween(0, bank, CITY_W, bank);
+  g.lineStyle(3, p.ink, 0.7);
+  for (let rx = 0; rx < CITY_W; rx += 36) g.lineBetween(rx, bank - 14, rx, bank);
+  g.lineBetween(0, bank - 14, CITY_W, bank - 14);
+  // the river
+  g.fillStyle(water, 1);
+  g.fillRect(0, bank + 14, CITY_W, CITY_H - bank - 14);
+  g.lineStyle(3, 0xffffff, night ? 0.25 : 0.5);
+  for (let wy = bank + 26; wy < CITY_H - 4; wy += 18) {
+    for (let wx = (wy % 36) * 2; wx < CITY_W; wx += 90 + rng() * 60) g.lineBetween(wx, wy, wx + 28, wy);
+  }
+  // little boats
+  for (let bx = 140; bx < CITY_W - 100; bx += 420 + rng() * 260) {
+    const by = bank + 40 + rng() * 22;
+    g.fillStyle(0xf6ecd3, 1);
+    g.lineStyle(3, p.ink, 0.85);
+    g.fillTriangle(bx, by - 50, bx, by - 6, bx + 34, by - 6);
+    g.strokeTriangle(bx, by - 50, bx, by - 6, bx + 34, by - 6);
+    g.fillStyle(pick(rng, [0xe63946, 0x3a86ff, 0xffd23f]), 1);
+    g.fillPoints([new Phaser.Math.Vector2(bx - 28, by - 4), new Phaser.Math.Vector2(bx + 44, by - 4), new Phaser.Math.Vector2(bx + 32, by + 10), new Phaser.Math.Vector2(bx - 18, by + 10)], true);
+    g.strokePoints([new Phaser.Math.Vector2(bx - 28, by - 4), new Phaser.Math.Vector2(bx + 44, by - 4), new Phaser.Math.Vector2(bx + 32, by + 10), new Phaser.Math.Vector2(bx - 18, by + 10)], true, true);
+  }
+  if (night) {
+    // lights of the far bank shimmer on the water
+    g.fillStyle(0xfff3b0, 0.35);
+    for (let k = 0; k < 40; k++) g.fillRect(rng() * CITY_W, bank + 18 + rng() * (CITY_H - bank - 24), 3 + rng() * 6, 2);
+  }
+  g.generateTexture(key, CITY_W, CITY_H);
   g.destroy();
 }

@@ -10,6 +10,9 @@ import { getSettings, updateSettings } from '../core/settings';
 import { C, GAME_H, GAME_W } from '../config';
 import { bridgeLiftAt, bridgeSlopeDegAt } from '../core/bridge';
 import { START_X, generateLevel, type LevelData, type LightData, type StopData, type StopPlace } from '../core/level';
+import { planJunction, type Branch, type JunctionPlan } from '../core/junction';
+import type { Env } from '../core/world';
+import type { CrossroadData } from './CrossroadScene';
 import { mulberry32 } from '../core/rng';
 import {
   POINTS,
@@ -97,6 +100,17 @@ interface StationRt {
   pumps: number[];
 }
 
+/** The junction in the middle of the route: the bus stops here and turns left or right on the crossroad screen. */
+interface JunctionRt {
+  x: number;
+  state: 'waiting' | 'choosing' | 'done';
+  arrow: Phaser.GameObjects.Container;
+  announced: boolean;
+}
+
+/** Everything the road is made of in one stretch (a whole level, or one street after the junction). */
+type RoutePart = Pick<LevelData, 'items' | 'stations' | 'depots' | 'bumps' | 'crosswalks' | 'stopSigns' | 'parked' | 'children' | 'bridges'>;
+
 interface CrosswalkRt {
   lineX: number;
   crossing: Crossing;
@@ -130,6 +144,11 @@ export interface DriveResult {
 
 export class DriveScene extends Phaser.Scene {
   private level!: LevelData;
+  /** The junction and its two streets (none on level 1); `level` is only the first part of the route until a street is chosen. */
+  private plan: JunctionPlan | null = null;
+  private junction: JunctionRt | null = null;
+  private barObjs: Phaser.GameObjects.GameObject[] = [];
+  private envNow!: Env;
   private backdrop!: ReturnType<typeof createScenery>;
   private bus!: BusView;
   private score!: ScoreKeeper;
@@ -223,7 +242,11 @@ export class DriveScene extends Phaser.Scene {
   }
 
   init(data: { level?: number }): void {
-    this.level = generateLevel(Math.max(1, data.level ?? 1));
+    const n = Math.max(1, data.level ?? 1);
+    this.plan = planJunction(n);
+    this.junction = null;
+    this.barObjs = [];
+    this.level = this.plan ? this.plan.trunk : generateLevel(n);
     this.score = new ScoreKeeper();
     this.stops = [];
     this.signals = [];
@@ -280,6 +303,7 @@ export class DriveScene extends Phaser.Scene {
     this.cameras.main.setBounds(0, 0, this.level.length, GAME_H);
     const env = { ...resolveEnv(this.level.level, getSettings().world), city: cityForLevel(this.level.level) };
     this.backdrop = createScenery(this, env);
+    this.envNow = env;
 
     const design = loadDesign() ?? { ...DEFAULT_DESIGN };
     this.busBody = design.body;
@@ -312,21 +336,11 @@ export class DriveScene extends Phaser.Scene {
     this.walkers = new Walkers(this, { night: env.time === 'night', rainy: env.precip && env.season !== 'winter' });
     this.walkers.prewarm(Phaser.Math.Clamp(START_X - this.camLead, 0, this.level.length - GAME_W));
     this.bus.setPassengers(0);
-    this.bridgeViews = this.level.bridges.map((b) => new BridgeView(this, b, env));
+    this.bridgeViews = [];
 
-    const stopsTotal = this.level.items.filter((i) => i.kind === 'stop').length;
-    let stopIdx = 0;
-    for (const item of this.level.items) {
-      if (item.kind === 'light') this.createLight(item);
-      else this.createStop(item, ++stopIdx === stopsTotal, env.time === 'night');
-    }
-    this.level.bumps.forEach((bx) => this.createBump(bx));
-    this.level.crosswalks.forEach((cx) => this.createCrosswalk(cx));
-    this.level.stopSigns.forEach((sx) => this.createStopSign(sx));
-    this.level.children.forEach((cx) => this.createChildrenSign(cx));
-    this.level.stations.forEach((sx) => this.createStation(sx, 'fuel'));
-    this.level.depots.forEach((sx) => this.createStation(sx, 'depot'));
-    this.createFinish(env.time === 'night');
+    this.addRouteObjects(this.level, env, !this.plan);
+    if (this.plan) this.createJunction(this.plan.junctionX);
+    else this.createFinish(env.time === 'night');
     this.createHud();
     this.createHealthBar();
     this.createNitroGauge();
@@ -690,25 +704,25 @@ export class DriveScene extends Phaser.Scene {
     return g;
   }
 
-  private createHud(): void {
-    const sp = this.hudPanel(20, 170);
-    drawStar(sp, 56, 53, 22, C.yellow, C.ink, 3);
-    this.scoreText = label(this, 128, 54, '0', { size: 36, color: C.ink, strokeThickness: 0 }).setScrollFactor(0).setDepth(91);
-
-    const pp = this.hudPanel(204, 140);
-    pp.fillStyle(C.blue, 1);
-    pp.fillCircle(240, 53, 22);
-    const pi = this.add.graphics({ x: 240, y: 55 }).setScrollFactor(0).setDepth(91);
-    Icons.person(pi, 34);
-    this.paxText = label(this, 300, 54, '0', { size: 36, color: C.ink, strokeThickness: 0 }).setScrollFactor(0).setDepth(91);
-
-    // Route progress bar with markers
+  /**
+   * The route progress bar with its markers. Before a street is chosen at the junction it shows the first
+   * part of the route up to a fork sign; after the choice it is built again for the whole route to the flag.
+   */
+  private buildProgressBar(): void {
+    for (const o of this.barObjs) o.destroy();
+    this.barObjs = [];
+    const keep = <T extends Phaser.GameObjects.GameObject>(o: T): T => {
+      this.barObjs.push(o);
+      return o;
+    };
     const bx0 = 370;
     const bx1 = 860;
-    const bar = this.hudPanel(bx0 - 20, bx1 - bx0 + 70);
+    const bar = keep(this.hudPanel(bx0 - 20, bx1 - bx0 + 70));
     bar.lineStyle(8, 0x9a8f80, 1);
     bar.lineBetween(bx0, 53, bx1, 53);
-    const toBar = (wx: number) => bx0 + ((wx - START_X) / (this.level.finishX - START_X)) * (bx1 - bx0);
+    const trunkOnly = !Number.isFinite(this.level.finishX);
+    const endX = trunkOnly ? this.junctionBarEnd() : this.level.finishX;
+    const toBar = (wx: number) => bx0 + ((wx - START_X) / (endX - START_X)) * (bx1 - bx0);
     this.toBar = toBar;
     for (const b of this.level.bridges) {
       const mx0 = toBar(b.x0);
@@ -726,7 +740,7 @@ export class DriveScene extends Phaser.Scene {
     }
     for (const item of this.level.items) {
       if (item.kind === 'light') {
-        const mg = this.add.graphics({ x: toBar(item.lineX), y: 53 }).setScrollFactor(0).setDepth(91);
+        const mg = keep(this.add.graphics({ x: toBar(item.lineX), y: 53 }).setScrollFactor(0).setDepth(91));
         drawMiniLight(mg, 34, 'red');
       } else {
         drawStopSign(bar, toBar(item.zoneEnd), 53, 12);
@@ -740,7 +754,7 @@ export class DriveScene extends Phaser.Scene {
       drawRoadStopSign(bar, toBar(sx), 53, 10);
     }
     for (const [xs, depot] of [...this.level.stations.map((x) => [x, false] as const), ...this.level.depots.map((x) => [x, true] as const)]) {
-      const pg = this.add.graphics({ x: toBar(xs), y: 53 }).setScrollFactor(0).setDepth(91);
+      const pg = keep(this.add.graphics({ x: toBar(xs), y: 53 }).setScrollFactor(0).setDepth(91));
       pg.fillStyle(depot ? C.orange : 0x3a86ff, 1);
       pg.lineStyle(3, C.ink, 1);
       pg.fillCircle(0, 0, 13);
@@ -748,9 +762,16 @@ export class DriveScene extends Phaser.Scene {
       if (depot) Icons.wrench(pg, 17);
       else Icons.pump(pg, 17);
     }
-    const fg = this.add.graphics({ x: bx1 + 22, y: 53 }).setScrollFactor(0).setDepth(91);
-    Icons.flag(fg, 40);
-    this.progressBus = this.add.graphics({ x: bx0, y: 53 }).setScrollFactor(0).setDepth(92);
+    // the end of the bar: the flag, or (before the choice) the fork of the junction
+    const fg = keep(this.add.graphics({ x: bx1 + 22, y: 53 }).setScrollFactor(0).setDepth(91));
+    if (trunkOnly) {
+      fg.fillStyle(C.purple, 1);
+      fg.lineStyle(3, C.ink, 1);
+      fg.fillCircle(0, 0, 17);
+      fg.strokeCircle(0, 0, 17);
+      Icons.fork(fg, 26);
+    } else Icons.flag(fg, 40);
+    this.progressBus = keep(this.add.graphics({ x: bx0, y: 53 }).setScrollFactor(0).setDepth(92));
     this.progressBus.fillStyle(this.bus.design.color, 1);
     this.progressBus.lineStyle(3, C.ink, 1);
     this.progressBus.fillRoundedRect(-16, -14, 32, 22, { tl: 4, tr: 9, bl: 3, br: 3 });
@@ -758,6 +779,179 @@ export class DriveScene extends Phaser.Scene {
     this.progressBus.fillStyle(C.ink, 1);
     this.progressBus.fillCircle(-8, 10, 5);
     this.progressBus.fillCircle(9, 10, 5);
+  }
+
+  /** Before a street is chosen the bar ends a little past the junction. */
+  private junctionBarEnd(): number {
+    return (this.plan?.junctionX ?? 0) + 400;
+  }
+
+  // ---------------------------------------------------------------- the junction
+
+  /**
+   * A purple zone on the road, a sign with a fork, a bouncing arrow and a warning board far before it.
+   * The bus stops here by itself and the crossroad screen opens.
+   */
+  private createJunction(x: number): void {
+    const PURPLE = C.purple;
+    const road = this.add.graphics().setDepth(-4);
+    road.fillStyle(PURPLE, 0.2);
+    road.fillRect(x - 420, ROAD_TOP + 66, 360, ROAD_BOTTOM - ROAD_TOP - 66);
+    road.lineStyle(6, PURPLE, 1);
+    road.strokeRect(x - 420, ROAD_TOP + 66, 360, ROAD_BOTTOM - ROAD_TOP - 66);
+    // the stop line and a fork painted on the road
+    road.lineStyle(10, 0xf4f1de, 1);
+    road.lineBetween(x - 60, ROAD_TOP + 66, x - 60, ROAD_BOTTOM);
+    // a big sign on the sidewalk with the two streets: a left arrow and a right arrow with their pictures
+    const sx = x + 40;
+    const sign = this.add.graphics().setDepth(20);
+    sign.fillStyle(0x4a4650, 1);
+    sign.lineStyle(4, C.ink, 1);
+    sign.fillRect(sx - 6, 392, 12, SIDEWALK_FEET_Y + 4 - 392);
+    sign.strokeRect(sx - 6, 392, 12, SIDEWALK_FEET_Y + 4 - 392);
+    sign.fillStyle(PURPLE, 1);
+    sign.fillRoundedRect(sx - 110, 290, 220, 110, 16);
+    sign.strokeRoundedRect(sx - 110, 290, 220, 110, 16);
+    if (this.plan) {
+      this.plan.branches.forEach((br, i) => {
+        const bx = sx - 52 + i * 104;
+        sign.fillStyle(0xffffff, 0.95);
+        sign.fillCircle(bx, 322, 30);
+        drawPlaceIcon(sign, br.places[0], bx, 322, 20);
+        sign.fillStyle(C.cream, 1);
+        const dir = i === 0 ? -1 : 1;
+        sign.fillTriangle(bx + dir * 28, 370, bx - dir * 6, 358, bx - dir * 6, 382);
+      });
+    }
+    // a warning board far before the junction
+    const wx = x - 1500;
+    const board = this.add.graphics().setDepth(20);
+    board.fillStyle(0x4a4650, 1);
+    board.fillRect(wx - 4, 590, 8, SIDEWALK_FEET_Y + 4 - 590);
+    board.fillStyle(PURPLE, 1);
+    board.lineStyle(4, C.ink, 1);
+    board.fillRoundedRect(wx - 34, 520, 68, 68, 12);
+    board.strokeRoundedRect(wx - 34, 520, 68, 68, 12);
+    const bi = this.add.graphics({ x: wx, y: 554 }).setDepth(21);
+    Icons.fork(bi, 50);
+    // bouncing purple arrow above the zone
+    const arrow = this.add.container(x - 240, 250).setDepth(30);
+    const ag = this.add.graphics();
+    ag.fillStyle(PURPLE, 1);
+    ag.lineStyle(5, C.ink, 1);
+    const pts = [new Phaser.Math.Vector2(-18, -50), new Phaser.Math.Vector2(18, -50), new Phaser.Math.Vector2(18, -10), new Phaser.Math.Vector2(38, -10), new Phaser.Math.Vector2(0, 30), new Phaser.Math.Vector2(-38, -10), new Phaser.Math.Vector2(-18, -10)];
+    ag.fillPoints(pts, true);
+    ag.strokePoints(pts, true, true);
+    arrow.add(ag);
+    this.tweens.add({ targets: arrow, y: 280, yoyo: true, repeat: -1, duration: 450, ease: 'Sine.easeInOut' });
+    this.junction = { x, state: 'waiting', arrow, announced: false };
+  }
+
+  /** Must we brake for the junction? The bus has to stop at its line before it can turn. */
+  private junctionBrakes(front: number): boolean {
+    const j = this.junction;
+    if (!j || j.state !== 'waiting' || this.reverseMode || this.phase !== 'driving') return false;
+    const dist = j.x - 70 - front;
+    return this.v > 0 && (dist <= 0 || brakingDistance(this.v) + 30 >= dist) && front > j.x - 900;
+  }
+
+  private updateJunction(front: number): void {
+    const j = this.junction;
+    if (!j || j.state !== 'waiting') return;
+    if (!j.announced && j.x - front < 1300 && front < j.x) {
+      j.announced = true;
+      audio.dingDong();
+      voice.speak('stop');
+      this.showBanner(t('junctionAhead'), C.purple, 2200, (g) => Icons.fork(g, 40, C.cream));
+    }
+    if (this.phase === 'driving' && this.v < 3 && this.vr < 3 && front > j.x - 380) this.openCrossroad(j);
+  }
+
+  /** The route sleeps and the crossroad screen opens; the child turns left or right. */
+  private openCrossroad(j: JunctionRt): void {
+    if (!this.plan) return;
+    j.state = 'choosing';
+    this.phase = 'serving';
+    this.v = 0;
+    audio.setEngine(0);
+    this.tweens.add({ targets: j.arrow, alpha: 0, duration: 300 });
+    const data: CrossroadData = {
+      design: this.bus.design,
+      aboard: [...this.aboardDestinations],
+      streets: [
+        { zone: this.plan.branches[0].zone, places: this.plan.branches[0].places },
+        { zone: this.plan.branches[1].zone, places: this.plan.branches[1].places },
+      ],
+      onDone: (choice) => this.closeCrossroad(j, choice),
+    };
+    this.scene.launch('Crossroad', data);
+    this.scene.sleep();
+  }
+
+  private closeCrossroad(j: JunctionRt, choice: 0 | 1): void {
+    this.scene.wake();
+    if (this.plan) this.applyBranch(this.plan.branches[choice]);
+    j.state = 'done';
+    this.phase = 'driving';
+  }
+
+  /** The chosen street becomes the rest of the route: its things appear along the road, the scenery changes. */
+  private applyBranch(br: Branch): void {
+    const lvl = this.level;
+    lvl.items = [...lvl.items, ...br.items];
+    lvl.stations = [...lvl.stations, ...br.stations];
+    lvl.depots = [...lvl.depots, ...br.depots];
+    lvl.bumps = [...lvl.bumps, ...br.bumps];
+    lvl.crosswalks = [...lvl.crosswalks, ...br.crosswalks];
+    lvl.stopSigns = [...lvl.stopSigns, ...br.stopSigns];
+    lvl.parked = [...lvl.parked, ...br.parked];
+    lvl.children = [...lvl.children, ...br.children];
+    lvl.bridges = [...lvl.bridges, ...br.bridges];
+    lvl.finishX = br.finishX;
+    lvl.length = br.length;
+    this.cameras.main.setBounds(0, 0, lvl.length, GAME_H);
+
+    this.envNow = { ...this.envNow, zone: br.zone };
+    this.backdrop.setEnv(this.envNow);
+    this.addRouteObjects(br, this.envNow, true);
+    this.traffic.extend({ bumps: br.bumps, bridges: br.bridges });
+    this.lane.extend({ bumps: br.bumps, bridges: br.bridges, stops: br.items.filter((i) => i.kind === 'stop').map((i) => i.zoneEnd), parked: br.parked });
+    this.createFinish(this.envNow.time === 'night');
+    this.buildProgressBar();
+    this.showBanner(t(`zone_${br.zone}` as TextKey), br.zone === 'park' ? 0x2e8b57 : 0x2b6cb0, 2000, (g) => drawPlaceIcon(g, br.places[0], 0, 0, 26));
+  }
+
+  /** Makes everything of one stretch of road: lights, stops, bumps, crossings, signs, stations, depots, bridges. */
+  private addRouteObjects(part: RoutePart, env: Env, markLast: boolean): void {
+    const night = env.time === 'night';
+    const total = part.items.filter((i) => i.kind === 'stop').length;
+    let idx = 0;
+    for (const item of part.items) {
+      if (item.kind === 'light') this.createLight(item);
+      else this.createStop(item, markLast && ++idx === total, night);
+    }
+    part.bumps.forEach((bx) => this.createBump(bx));
+    part.crosswalks.forEach((cx) => this.createCrosswalk(cx));
+    part.stopSigns.forEach((sx) => this.createStopSign(sx));
+    part.children.forEach((cx) => this.createChildrenSign(cx));
+    part.stations.forEach((sx) => this.createStation(sx, 'fuel'));
+    part.depots.forEach((sx) => this.createStation(sx, 'depot'));
+    for (const b of part.bridges) this.bridgeViews.push(new BridgeView(this, b, env));
+  }
+
+  private createHud(): void {
+    const sp = this.hudPanel(20, 170);
+    drawStar(sp, 56, 53, 22, C.yellow, C.ink, 3);
+    this.scoreText = label(this, 128, 54, '0', { size: 36, color: C.ink, strokeThickness: 0 }).setScrollFactor(0).setDepth(91);
+
+    const pp = this.hudPanel(204, 140);
+    pp.fillStyle(C.blue, 1);
+    pp.fillCircle(240, 53, 22);
+    const pi = this.add.graphics({ x: 240, y: 55 }).setScrollFactor(0).setDepth(91);
+    Icons.person(pi, 34);
+    this.paxText = label(this, 300, 54, '0', { size: 36, color: C.ink, strokeThickness: 0 }).setScrollFactor(0).setDepth(91);
+
+    this.buildProgressBar();
 
     const pause = new Button(this, GAME_W - 308, 52, { r: 34, color: C.orange, icon: (g, s) => Icons.pause(g, s), onClick: () => this.setPaused(true) });
     pause.setScrollFactor(0, 0, true).setDepth(90);
@@ -1759,6 +1953,12 @@ export class DriveScene extends Phaser.Scene {
     let gas = Boolean(this.gas.isDown || (k && (k.right.isDown || k.d.isDown)));
     let brake = Boolean(this.brake.isDown || (k && (k.left.isDown || k.a.isDown)));
 
+    // The junction: the bus has to stop at its line before it can turn.
+    if (this.junctionBrakes(this.bus.frontWorldX())) {
+      gas = false;
+      brake = true;
+    }
+
     // "Helper" mode: the bus brakes by itself before red lights and bus stops, and pulls back to the curb lane for stops.
     if (this.assist && this.phase === 'driving' && !this.reverseMode) {
       const f0 = this.bus.frontWorldX();
@@ -1968,6 +2168,7 @@ export class DriveScene extends Phaser.Scene {
     this.updateChildrenSigns(prevFront, front);
     this.updateStops(dt, front, gas);
     this.updateStations(dt, front, gas);
+    this.updateJunction(front);
 
     if (this.phase === 'driving' && front >= this.level.finishX) this.finishRoute();
   }
