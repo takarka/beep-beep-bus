@@ -42,7 +42,7 @@ export const BODY_SIZE = {
   /** A tall two-storey bus: a lower deck with the doors and an upper deck with its own windows. */
   double: { L: 500, H: 285 },
   /** The GAZelle minibus: a tall box with a short nose (the cab stands behind the engine), a sliding side door. */
-  gazelle: { L: 380, H: 185 },
+  gazelle: { L: 400, H: 190 },
 } as const;
 
 /** How big each body is drawn on the road, so the long bus doesn't hide the street ahead. */
@@ -78,14 +78,15 @@ export function computeLayout(d: Pick<BusDesign, 'body' | 'doors' | 'wheels'>): 
 
   const backX = -L / 2;
   const frontX = L / 2;
-  const boxFrontX = gaz ? frontX - 52 : frontX;
+  // The Gazelle's roof ends at the cab pillar; in front of it a raked windscreen and a short bonnet.
+  const boxFrontX = gaz ? frontX - 96 : frontX;
   const bottom = -Math.round(r * 0.6);
   const top = bottom - H;
   const joint = bendy ? { x0: backX + JOINT_AT, x1: backX + JOINT_AT + JOINT_W } : null;
 
   // Wheels: the articulated bus has a middle axle just behind the front section's doors.
   const rearWheel = backX + 82;
-  const frontWheel = van ? frontX - 76 : gaz ? frontX - 108 : frontX - 140;
+  const frontWheel = van ? frontX - 76 : gaz ? frontX - 78 : frontX - 140;
   const wheelXs = [rearWheel];
   if (joint) wheelXs.push(joint.x1 + 70);
   wheelXs.push(frontWheel);
@@ -98,7 +99,7 @@ export function computeLayout(d: Pick<BusDesign, 'body' | 'doors' | 'wheels'>): 
   const doorTop = top + (van ? 26 : gaz ? 30 : double ? 130 : 38);
   const doorBottom = bottom - 4;
   const doorH = doorBottom - doorTop;
-  const frontDoorX = boxFrontX - 26 - doorW;
+  const frontDoorX = boxFrontX - (gaz ? 6 : 26) - doorW;
   const slot = (a: number, b: number): Rect => ({ x: (a + b) / 2 - doorW / 2, y: doorTop, w: doorW, h: doorH });
 
   const doors: Rect[] = [];
@@ -132,7 +133,7 @@ export function computeLayout(d: Pick<BusDesign, 'body' | 'doors' | 'wheels'>): 
   obstacles.sort((p, q) => p.x0 - q.x0);
   let cursor = backX + numberPanelW;
   for (const o of obstacles) {
-    splitWindows(cursor, o.x0 - WIN_GAP, winTop, winH, windows, small ? VAN_WIN_TARGET_W : WIN_TARGET_W);
+    splitWindows(cursor, o.x0 - WIN_GAP, winTop, winH, windows, gaz ? 44 : small ? VAN_WIN_TARGET_W : WIN_TARGET_W);
     cursor = o.x1 + WIN_GAP;
   }
 
@@ -140,8 +141,9 @@ export function computeLayout(d: Pick<BusDesign, 'body' | 'doors' | 'wheels'>): 
   if (double) splitWindows(backX + 24, boxFrontX - 26, top + 38, 54, windows, 66);
 
   const shieldTop = top + (van ? 14 : gaz ? 16 : double ? 136 : 18);
-  const windshield: Rect = { x: boxFrontX - 22, y: shieldTop, w: 16, h: winTop + winH + 12 - shieldTop };
-  const routeSign: Rect = van ? { x: boxFrontX - 120, y: top + 6, w: 76, h: 18 } : gaz ? { x: boxFrontX - 108, y: top + 7, w: 72, h: 17 } : double ? { x: boxFrontX - 150, y: top + 10, w: 110, h: 20 } : { x: boxFrontX - 196, y: top + 8, w: 150, h: 24 };
+  const hoodY = bottom - 86; // where the raked windscreen of the Gazelle meets the bonnet
+  const windshield: Rect = gaz ? { x: frontX - 100, y: top + 16, w: 56, h: hoodY - top - 16 } : { x: boxFrontX - 22, y: shieldTop, w: 16, h: winTop + winH + 12 - shieldTop };
+  const routeSign: Rect = van ? { x: boxFrontX - 120, y: top + 6, w: 76, h: 18 } : gaz ? { x: boxFrontX - 100, y: top + 8, w: 66, h: 16 } : double ? { x: boxFrontX - 150, y: top + 10, w: 110, h: 20 } : { x: boxFrontX - 196, y: top + 8, w: 150, h: 24 };
   const numberBadge = small ? { x: backX + 30, y: winTop + winH / 2, r: 20 } : { x: backX + 38, y: winTop + winH / 2, r: 26 };
 
   return {
@@ -159,7 +161,7 @@ export function computeLayout(d: Pick<BusDesign, 'body' | 'doors' | 'wheels'>): 
     windshield,
     routeSign,
     numberBadge,
-    headlight: { x: frontX - 14, y: bottom - 34 },
+    headlight: { x: frontX - 14, y: gaz ? bottom - 58 : bottom - 34 },
     taillight: { x: backX + 8, y: bottom - 36 },
   };
 }
