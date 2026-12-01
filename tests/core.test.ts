@@ -66,13 +66,14 @@ describe('bus layout', () => {
       for (const wheels of WHEEL_TYPES) {
         it(`${body} / ${doors} doors / ${wheels} wheels fits together`, () => {
           const L = computeLayout({ body, doors, wheels });
-          // the short van has at most two doors: the cab door and a sliding door
-          expect(L.doors).toHaveLength(body === 'van' ? Math.min(doors, 2) : doors);
+          // the short van and the Gazelle have at most two doors: the cab door and a sliding door
+          const small = body === 'van' || body === 'gazelle';
+          expect(L.doors).toHaveLength(small ? Math.min(doors, 2) : doors);
           L.doors.forEach((d, i) => {
             expect(d.x).toBeGreaterThan(L.backX);
             expect(d.x + d.w).toBeLessThan(L.boxFrontX);
-            // (the van's cab door stands above its front wheel, like on the real thing)
-            const cabDoorOfVan = body === 'van' && i === L.doors.length - 1;
+            // (the cab door of a van or a minibus stands above its front wheel, like on the real thing)
+            const cabDoorOfVan = small && i === L.doors.length - 1;
             if (!cabDoorOfVan)
               for (const wx of L.wheelXs)
                 expect(overlap(d.x, d.x + d.w, wx - L.wheelR, wx + L.wheelR)).toBe(false);

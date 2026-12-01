@@ -237,9 +237,9 @@ export class FactoryScene extends Phaser.Scene {
     this.optionButtons = [];
     const bg = this.add.graphics();
     bg.fillStyle(C.cream, 0.95);
-    bg.fillRoundedRect(130, PANEL_Y - 82, GAME_W - 260, 168, 26);
+    bg.fillRoundedRect(20, PANEL_Y - 82, GAME_W - 40, 168, 26);
     bg.lineStyle(5, C.ink, 1);
-    bg.strokeRoundedRect(130, PANEL_Y - 82, GAME_W - 260, 168, 26);
+    bg.strokeRoundedRect(20, PANEL_Y - 82, GAME_W - 40, 168, 26);
     this.panel.add(bg);
 
     const d = this.design;

@@ -182,7 +182,7 @@ export class LaneTraffic {
     let scale: number;
     let cruise: number;
     if (kind === 'bus') {
-      const body = pick(this.rng, ['city', 'city', 'bendy', 'van', 'double'] as const);
+      const body = pick(this.rng, ['city', 'city', 'bendy', 'van', 'double', 'gazelle', 'gazelle'] as const);
       const design: BusDesign = {
         body,
         doors: 2,

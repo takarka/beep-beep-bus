@@ -41,6 +41,8 @@ const HORN_PRESETS: Record<BodyType, { notes: number[]; blasts: Array<[at: numbe
   bendy: { notes: [247, 311, 185], blasts: [[0, 0.85]], filter: 1900, vol: 0.095 },
   double: { notes: [262, 330, 196], blasts: [[0, 0.75]], filter: 2000, vol: 0.09 },
   van: { notes: [494, 622], blasts: [[0, 0.17], [0.23, 0.2]], filter: 2800, vol: 0.075 },
+  /** The Gazelle minibus: a bright electric double-tone, one short blast. */
+  gazelle: { notes: [392, 494], blasts: [[0, 0.32]], filter: 2500, vol: 0.08 },
 };
 
 class AudioEngine {

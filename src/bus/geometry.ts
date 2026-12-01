@@ -41,10 +41,12 @@ export const BODY_SIZE = {
   van: { L: 340, H: 172 },
   /** A tall two-storey bus: a lower deck with the doors and an upper deck with its own windows. */
   double: { L: 500, H: 285 },
+  /** The GAZelle minibus: a tall box with a short nose (the cab stands behind the engine), a sliding side door. */
+  gazelle: { L: 380, H: 185 },
 } as const;
 
 /** How big each body is drawn on the road, so the long bus doesn't hide the street ahead. */
-export const DRIVE_SCALE = { city: 0.8, bendy: 0.62, van: 0.85, double: 0.64 } as const;
+export const DRIVE_SCALE = { city: 0.8, bendy: 0.62, van: 0.85, double: 0.64, gazelle: 0.86 } as const;
 
 export const WHEEL_RADIUS = { classic: 36, sport: 36, big: 46, retro: 38 } as const;
 
@@ -70,19 +72,20 @@ export function computeLayout(d: Pick<BusDesign, 'body' | 'doors' | 'wheels'>): 
   const { L, H } = BODY_SIZE[d.body];
   const r = WHEEL_RADIUS[d.wheels];
   const double = d.body === 'double';
+  const gaz = d.body === 'gazelle';
   const van = d.body === 'van';
   const bendy = d.body === 'bendy';
 
   const backX = -L / 2;
   const frontX = L / 2;
-  const boxFrontX = frontX;
+  const boxFrontX = gaz ? frontX - 52 : frontX;
   const bottom = -Math.round(r * 0.6);
   const top = bottom - H;
   const joint = bendy ? { x0: backX + JOINT_AT, x1: backX + JOINT_AT + JOINT_W } : null;
 
   // Wheels: the articulated bus has a middle axle just behind the front section's doors.
   const rearWheel = backX + 82;
-  const frontWheel = van ? frontX - 76 : frontX - 140;
+  const frontWheel = van ? frontX - 76 : gaz ? frontX - 108 : frontX - 140;
   const wheelXs = [rearWheel];
   if (joint) wheelXs.push(joint.x1 + 70);
   wheelXs.push(frontWheel);
@@ -90,8 +93,9 @@ export function computeLayout(d: Pick<BusDesign, 'body' | 'doors' | 'wheels'>): 
 
   // Doors: the front door is always right behind the windshield, others fill the middle.
   // (The van's cab door sits above the front wheel, like on the real thing; it has a sliding door behind it.)
-  const doorW = van ? VAN_DOOR_W : DOOR_W;
-  const doorTop = top + (van ? 26 : double ? 130 : 38);
+  const small = van || gaz; // the short bodies have a cab door and one sliding door
+  const doorW = small ? VAN_DOOR_W : DOOR_W;
+  const doorTop = top + (van ? 26 : gaz ? 30 : double ? 130 : 38);
   const doorBottom = bottom - 4;
   const doorH = doorBottom - doorTop;
   const frontDoorX = boxFrontX - 26 - doorW;
@@ -102,8 +106,8 @@ export function computeLayout(d: Pick<BusDesign, 'body' | 'doors' | 'wheels'>): 
     // Rear section, then front section (between the middle and front axles).
     if (d.doors >= 2) doors.push(slot(rearWheelEdge + GAP, joint.x0 - GAP));
     if (d.doors === 3) doors.push(slot(wheelXs[1]! + r + 4, frontWheel - r - 4));
-  } else if (van) {
-    // A short van: the sliding door between the wheels (the third door setting is the same as two).
+  } else if (small) {
+    // A short van or minibus: the sliding door between the wheels (the third door setting is the same as two).
     if (d.doors >= 2) doors.push(slot(rearWheelEdge + GAP, frontWheel - r - GAP));
   } else {
     const regionStart = rearWheelEdge + GAP;
@@ -119,26 +123,26 @@ export function computeLayout(d: Pick<BusDesign, 'body' | 'doors' | 'wheels'>): 
   doors.push({ x: frontDoorX, y: doorTop, w: doorW, h: doorH });
 
   // Windows fill the gaps between doors (and the accordion).
-  const numberPanelW = van ? 50 : 70;
-  const winTop = top + (van ? 26 : double ? 150 : 40);
-  const winH = van ? Math.round(H * 0.36) : double ? 56 : Math.round(H * 0.42);
+  const numberPanelW = small ? 50 : 70;
+  const winTop = top + (van ? 26 : gaz ? 30 : double ? 150 : 40);
+  const winH = small ? Math.round(H * 0.36) : double ? 56 : Math.round(H * 0.42);
   const windows: Rect[] = [];
   const obstacles = doors.map((door) => ({ x0: door.x, x1: door.x + door.w }));
   if (joint) obstacles.push(joint);
   obstacles.sort((p, q) => p.x0 - q.x0);
   let cursor = backX + numberPanelW;
   for (const o of obstacles) {
-    splitWindows(cursor, o.x0 - WIN_GAP, winTop, winH, windows, van ? VAN_WIN_TARGET_W : WIN_TARGET_W);
+    splitWindows(cursor, o.x0 - WIN_GAP, winTop, winH, windows, small ? VAN_WIN_TARGET_W : WIN_TARGET_W);
     cursor = o.x1 + WIN_GAP;
   }
 
   // The upper deck of the double-decker has a row of windows of its own, all along the bus.
   if (double) splitWindows(backX + 24, boxFrontX - 26, top + 38, 54, windows, 66);
 
-  const shieldTop = top + (van ? 14 : double ? 136 : 18);
+  const shieldTop = top + (van ? 14 : gaz ? 16 : double ? 136 : 18);
   const windshield: Rect = { x: boxFrontX - 22, y: shieldTop, w: 16, h: winTop + winH + 12 - shieldTop };
-  const routeSign: Rect = van ? { x: boxFrontX - 120, y: top + 6, w: 76, h: 18 } : double ? { x: boxFrontX - 150, y: top + 10, w: 110, h: 20 } : { x: boxFrontX - 196, y: top + 8, w: 150, h: 24 };
-  const numberBadge = van ? { x: backX + 30, y: winTop + winH / 2, r: 20 } : { x: backX + 38, y: winTop + winH / 2, r: 26 };
+  const routeSign: Rect = van ? { x: boxFrontX - 120, y: top + 6, w: 76, h: 18 } : gaz ? { x: boxFrontX - 108, y: top + 7, w: 72, h: 17 } : double ? { x: boxFrontX - 150, y: top + 10, w: 110, h: 20 } : { x: boxFrontX - 196, y: top + 8, w: 150, h: 24 };
+  const numberBadge = small ? { x: backX + 30, y: winTop + winH / 2, r: 20 } : { x: backX + 38, y: winTop + winH / 2, r: 26 };
 
   return {
     backX,

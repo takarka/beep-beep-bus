@@ -565,9 +565,10 @@ export class BusView extends Phaser.GameObjects.Container {
     const boxW = L.boxFrontX - L.backX;
     const van = d.body === 'van';
     const double = d.body === 'double';
+    const gaz = d.body === 'gazelle';
 
-    // Roof unit (retro detail); the double-decker has a flat roof
-    if (!van && !double) {
+    // Roof unit (retro detail); the double-decker and the Gazelle have flat roofs
+    if (!van && !double && !gaz) {
       g.fillStyle(shade(body, -0.1), 1);
       g.lineStyle(4, ink, 1);
       const roofX = L.joint ? L.joint.x1 + 60 : L.backX + boxW * 0.3;
@@ -577,7 +578,7 @@ export class BusView extends Phaser.GameObjects.Container {
     }
 
     // Main body
-    const radii = double ? { tl: 24, tr: 34, bl: 10, br: 14 } : { tl: 18, tr: 44, bl: 10, br: 14 };
+    const radii = double ? { tl: 24, tr: 34, bl: 10, br: 14 } : gaz ? { tl: 16, tr: 26, bl: 10, br: 4 } : { tl: 18, tr: 44, bl: 10, br: 14 };
     const winBottom = Math.max(...L.windows.map((w) => w.y + w.h));
     // The van is two-tone: the paint you chose below the windows, a cream roof and nose above.
     const belt = winBottom + 10;
@@ -612,6 +613,48 @@ export class BusView extends Phaser.GameObjects.Container {
     // Body outline on top of decor
     g.lineStyle(5, ink, 1);
     g.strokeRoundedRect(L.backX, L.top, boxW, H, van ? vanRadii : radii);
+    if (gaz) {
+      // the short nose of the Gazelle in front of the cab: a sloping bonnet, a grille and a dark lower bumper
+      const nx = L.boxFrontX;
+      const hoodTop = L.bottom - 82;
+      g.fillStyle(body, 1);
+      g.lineStyle(5, ink, 1);
+      g.fillPoints(
+        [
+          new Phaser.Math.Vector2(nx - 4, hoodTop - 30),
+          new Phaser.Math.Vector2(nx + 26, hoodTop),
+          new Phaser.Math.Vector2(L.frontX - 10, hoodTop + 4),
+          new Phaser.Math.Vector2(L.frontX, hoodTop + 16),
+          new Phaser.Math.Vector2(L.frontX, L.bottom - 6),
+          new Phaser.Math.Vector2(nx - 4, L.bottom - 6),
+        ],
+        true,
+      );
+      g.strokePoints(
+        [
+          new Phaser.Math.Vector2(nx - 4, hoodTop - 30),
+          new Phaser.Math.Vector2(nx + 26, hoodTop),
+          new Phaser.Math.Vector2(L.frontX - 10, hoodTop + 4),
+          new Phaser.Math.Vector2(L.frontX, hoodTop + 16),
+          new Phaser.Math.Vector2(L.frontX, L.bottom - 6),
+          new Phaser.Math.Vector2(nx - 4, L.bottom - 6),
+        ],
+        true,
+        true,
+      );
+      // the sloping windscreen glass, from the cab roof line down to the bonnet
+      g.fillStyle(C.glass, 1);
+      g.fillPoints([new Phaser.Math.Vector2(nx - 22, L.top + 16), new Phaser.Math.Vector2(nx - 4, hoodTop - 30), new Phaser.Math.Vector2(nx + 20, hoodTop - 4), new Phaser.Math.Vector2(nx - 20, hoodTop - 4)], true);
+      g.lineStyle(3, ink, 1);
+      g.strokePoints([new Phaser.Math.Vector2(nx - 22, L.top + 16), new Phaser.Math.Vector2(nx - 4, hoodTop - 30), new Phaser.Math.Vector2(nx + 20, hoodTop - 4), new Phaser.Math.Vector2(nx - 20, hoodTop - 4)], true, true);
+      // grille and a dark band along the bottom of the nose
+      g.fillStyle(0x2d2a32, 1);
+      g.fillRoundedRect(L.frontX - 20, hoodTop + 22, 14, 34, 4);
+      g.lineStyle(2, 0x9a9fa8, 1);
+      for (const dy of [30, 38, 46]) g.lineBetween(L.frontX - 18, hoodTop + dy, L.frontX - 8, hoodTop + dy);
+      g.fillStyle(bodyDark, 1);
+      g.fillRect(nx - 2, L.bottom - 22, L.frontX - nx + 2, 16);
+    }
     if (van) {
       // a round badge on the nose (a plain one: no brand)
       g.fillStyle(0xdfe3e8, 1);

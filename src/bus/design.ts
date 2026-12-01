@@ -1,4 +1,4 @@
-export const BODY_TYPES = ['city', 'bendy', 'van', 'double'] as const;
+export const BODY_TYPES = ['city', 'bendy', 'van', 'double', 'gazelle'] as const;
 export const DOOR_COUNTS = [1, 2, 3] as const;
 export const WHEEL_TYPES = ['classic', 'sport', 'big', 'retro'] as const;
 export const LIGHT_TYPES = ['round', 'square', 'eyes', 'star'] as const;

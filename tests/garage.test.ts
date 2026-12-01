@@ -102,8 +102,9 @@ import { restyleBus } from '../src/bus/garage';
 import { computeLayout } from '../src/bus/geometry';
 
 describe('double-decker and look changes', () => {
-  it('the fourth body is the double-decker; old school buses and long buses are converted', () => {
-    expect(BODY_TYPES).toEqual(['city', 'bendy', 'van', 'double']);
+  it('the bodies are city, articulated, van, double-decker and Gazelle; old school buses and long buses are converted', () => {
+    expect(BODY_TYPES).toEqual(['city', 'bendy', 'van', 'double', 'gazelle']);
+    expect(sanitizeDesign({ body: 'gazelle' }).body).toBe('gazelle');
     expect(sanitizeDesign({ body: 'school' }).body).toBe('double');
     expect(sanitizeDesign({ body: 'double' }).body).toBe('double');
     expect(sanitizeDesign({ body: 'long' }).body).toBe('bendy');
