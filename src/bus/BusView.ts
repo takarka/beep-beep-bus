@@ -4,7 +4,7 @@ import { drawStar } from '../ui/draw';
 import { mulberry32 } from '../core/rng';
 import { MAX_HEALTH } from '../core/rules';
 import type { BusDesign, LightType, WheelType } from './design';
-import { computeLayout, type BusLayout } from './geometry';
+import { computeLayout, gazelleOutline, type BusLayout } from './geometry';
 import { planParts, type Part } from './parts';
 
 type G = Phaser.GameObjects.Graphics;
@@ -57,24 +57,8 @@ export function drawWheel(g: G, type: WheelType, r: number): void {
   g.fillCircle(-r * 0.12, -r * 0.12, r * 0.08);
 }
 
-/**
- * The silhouette of the Gazelle seen from the side (facing right): a tall box with a rounded rear and a roof
- * that curves down into one big rounded front: no separate nose or bonnet sticks out.
- */
-function gazelleOutline(L: BusLayout): Phaser.Math.Vector2[] {
-  const v = (x: number, y: number): Phaser.Math.Vector2 => new Phaser.Math.Vector2(x, y);
-  const { cx, cy, rx, ry } = gazelleFront(L);
-  const pts = [v(L.backX + 16, L.bottom - 4), v(L.backX + 2, L.bottom - 20), v(L.backX, L.top + 30), v(L.backX + 6, L.top + 10), v(L.backX + 22, L.top + 1)];
-  // the roof runs forward, then the front is one big rounded line, like a half circle, down to the bumper
-  for (let a = -90; a <= 0; a += 6) pts.push(v(cx + rx * Math.cos((a * Math.PI) / 180), cy + ry * Math.sin((a * Math.PI) / 180)));
-  pts.push(v(L.frontX, L.bottom - 16), v(L.frontX - 6, L.bottom - 4));
-  return pts;
-}
-
-/** The big quarter-ellipse that is the front of the Gazelle. */
-function gazelleFront(L: BusLayout): { cx: number; cy: number; rx: number; ry: number } {
-  return { cx: L.frontX - 124, cy: L.top + 118, rx: 124, ry: 118 };
-}
+/** The Gazelle's silhouette as Phaser points. */
+const gazellePoints = (L: BusLayout): Phaser.Math.Vector2[] => gazelleOutline(L).map((p) => new Phaser.Math.Vector2(p.x, p.y));
 
 /** Draws one headlight centred at (x, y); `s` scales it (used big in the factory). */
 export function drawHeadlight(g: G, type: LightType, x: number, y: number, s = 1): void {
@@ -472,9 +456,9 @@ export class BusView extends Phaser.GameObjects.Container {
         g.fillStyle(accent, 1);
         if (van) strip(L.backX + 3, belt + 12, boxW - 6, 7);
         else {
-          const lower = gaz ? L.frontX - 24 - L.backX : boxW - 6;
+          const lower = gaz ? L.frontX - 50 - L.backX : boxW - 6;
           strip(L.backX + 3, bandY + bandH * 0.25, lower, Math.max(8, bandH * 0.4));
-          strip(L.backX + 3, L.top + 34 - 7, gaz ? L.frontX - 70 - L.backX : boxW - 6, 5);
+          strip(L.backX + 3, L.top + 34 - 7, gaz ? L.frontX - 140 - L.backX : boxW - 6, 5);
           if (double) strip(L.backX + 3, L.top + 100, boxW - 6, 7); // between the decks
         }
         break;
@@ -624,11 +608,16 @@ export class BusView extends Phaser.GameObjects.Container {
       for (let i = 0; i < 4; i++) g.lineBetween(L.backX + 14 + i * 7, belt + 12, L.backX + 14 + i * 7, belt + 28);
     } else {
       g.fillStyle(body, 1);
-      if (gaz) g.fillPoints(gazelleOutline(L), true);
+      if (gaz) g.fillPoints(gazellePoints(L), true);
       else g.fillRoundedRect(L.backX, L.top, boxW, H, radii);
       // Darker skirt along the bottom
       g.fillStyle(bodyDark, 1);
-      if (gaz) g.fillRoundedRect(L.backX + 4, L.bottom - 20, L.frontX - L.backX - 14, 16, { tl: 2, tr: 2, bl: 8, br: 8 });
+      if (gaz) {
+        // dark plastic along the bottom and the black front bumper, like the real one
+        g.fillStyle(0x3b3940, 1);
+        g.fillRoundedRect(L.backX + 4, L.bottom - 14, L.frontX - L.backX - 10, 12, { tl: 2, tr: 2, bl: 6, br: 6 });
+        g.fillRoundedRect(L.frontX - 34, L.bottom - 26, 34, 24, { tl: 6, tr: 8, bl: 4, br: 6 });
+      }
       else g.fillRoundedRect(L.backX + 2, L.bottom - 22, boxW - 4, 20, { tl: 2, tr: 2, bl: 9, br: 12 });
     }
 
@@ -638,39 +627,34 @@ export class BusView extends Phaser.GameObjects.Container {
 
     // Body outline on top of decor
     g.lineStyle(5, ink, 1);
-    if (gaz) g.strokePoints(gazelleOutline(L), true, true);
+    if (gaz) g.strokePoints(gazellePoints(L), true, true);
     else g.strokeRoundedRect(L.backX, L.top, boxW, H, van ? vanRadii : radii);
     if (gaz) {
-      // the windscreen follows the big rounded front: a crescent of glass; then the grille, a mirror and the cab door
-      const { cx, cy, rx, ry } = gazelleFront(L);
-      const ang = (a: number): number => (a * Math.PI) / 180;
-      const glass: Phaser.Math.Vector2[] = [];
-      for (let a = -78; a <= -14; a += 8) glass.push(new Phaser.Math.Vector2(cx + (rx - 9) * Math.cos(ang(a)), cy + (ry - 9) * Math.sin(ang(a))));
-      for (let a = -14; a >= -78; a -= 8) glass.push(new Phaser.Math.Vector2(cx + (rx - 44) * Math.cos(ang(a)), cy + (ry - 40) * Math.sin(ang(a))));
+      const f = L.frontX;
+      const b = L.bottom;
+      // the raked windscreen, seen from the side: a strip of glass along the slope from the roof to the bonnet
+      const ws = [
+        new Phaser.Math.Vector2(f - 120, L.top + 15),
+        new Phaser.Math.Vector2(f - 80, b - 98),
+        new Phaser.Math.Vector2(f - 92, b - 98),
+        new Phaser.Math.Vector2(f - 131, L.top + 15),
+      ];
       g.fillStyle(C.glass, 1);
-      g.fillPoints(glass, true);
+      g.fillPoints(ws, true);
       g.lineStyle(3, ink, 1);
-      g.strokePoints(glass, true, true);
-      g.lineStyle(3, 0xffffff, 0.55);
-      g.lineBetween(cx + (rx - 20) * Math.cos(ang(-64)), cy + (ry - 18) * Math.sin(ang(-64)), cx + (rx - 30) * Math.cos(ang(-40)), cy + (ry - 28) * Math.sin(ang(-40)));
-      // grille under the headlight and a dark band along the bottom of the front
+      g.strokePoints(ws, true, true);
+      // the grille behind the bumper and a thin rubbing strip along the rear part of the side
       g.fillStyle(0x2d2a32, 1);
-      g.lineStyle(3, ink, 1);
-      g.fillRoundedRect(L.frontX - 20, L.bottom - 38, 14, 18, 4);
-      g.lineStyle(2, 0x9a9fa8, 1);
-      for (const dy of [-33, -28, -23]) g.lineBetween(L.frontX - 18, L.bottom + dy, L.frontX - 8, L.bottom + dy);
-      // the mirror on its arm, at the front of the cab door
-      g.lineStyle(4, ink, 1);
-      g.lineBetween(L.frontX - 118, L.top + 66, L.frontX - 106, L.top + 62);
-      g.fillStyle(0x2d2a32, 1);
-      g.fillRoundedRect(L.frontX - 109, L.top + 48, 9, 28, 3);
+      g.fillRoundedRect(f - 14, b - 40, 12, 16, 3);
+      g.lineStyle(3, shade(body, -0.25), 1);
+      g.lineBetween(L.backX + 6, b - 56, L.doors[0] ? L.doors[0].x - 4 : f - 200, b - 56);
       // the step under the sliding door
       const slider = L.doors[0];
       if (slider) {
         g.fillStyle(0x4a4650, 1);
         g.lineStyle(3, ink, 1);
-        g.fillRoundedRect(slider.x - 4, L.bottom - 10, slider.w + 8, 7, 2);
-        g.strokeRoundedRect(slider.x - 4, L.bottom - 10, slider.w + 8, 7, 2);
+        g.fillRoundedRect(slider.x + 4, b - 8, slider.w - 8, 7, 2);
+        g.strokeRoundedRect(slider.x + 4, b - 8, slider.w - 8, 7, 2);
       }
     }
     if (van) {
@@ -726,16 +710,32 @@ export class BusView extends Phaser.GameObjects.Container {
     // Doorways (dark interior behind the door leaves)
     L.doors.forEach((door, di) => {
       if (gaz && di === L.doors.length - 1) {
-        // the cab door of the Gazelle does not open: it is a painted door with a window and a handle
-        g2.fillStyle(shade(body, -0.04), 1);
+        // the cab door (for the driver and his mate) does not open in the game: its front edge follows the
+        // windscreen pillar, its window too; a mirror sticks out in front of it
+        const x0 = door.x;
+        const x1 = door.x + door.w;
+        const yb = door.y + door.h;
+        const slope = (L.frontX - 80 - (L.frontX - 120)) / (L.bottom - 98 - (L.top + 15)); // dx per dy of the pillar
+        const pillarX = (y: number): number => L.frontX - 132 + (y - (L.top + 15)) * slope;
+        const shape = [new Phaser.Math.Vector2(x0, door.y), new Phaser.Math.Vector2(pillarX(door.y), door.y), new Phaser.Math.Vector2(x1, L.bottom - 90), new Phaser.Math.Vector2(x1, yb), new Phaser.Math.Vector2(x0, yb)];
+        g2.fillStyle(shade(body, -0.03), 1);
         g2.lineStyle(3, ink, 1);
-        g2.fillRect(door.x, door.y, door.w, door.h);
-        g2.strokeRect(door.x, door.y, door.w, door.h);
+        g2.fillPoints(shape, true);
+        g2.strokePoints(shape, true, true);
+        const wy0 = door.y + 10;
+        const wy1 = L.top + 26 + 50;
+        const win = [new Phaser.Math.Vector2(x0 + 8, wy0), new Phaser.Math.Vector2(pillarX(wy0) - 8, wy0), new Phaser.Math.Vector2(pillarX(wy1) - 8, wy1), new Phaser.Math.Vector2(x0 + 8, wy1)];
         g2.fillStyle(C.glass, 1);
-        g2.fillRoundedRect(door.x + 5, door.y + 7, door.w - 10, door.h * 0.44, 6);
-        g2.strokeRoundedRect(door.x + 5, door.y + 7, door.w - 10, door.h * 0.44, 6);
+        g2.fillPoints(win, true);
+        g2.strokePoints(win, true, true);
+        g2.lineStyle(3, 0xffffff, 0.5);
+        g2.lineBetween(x0 + 16, wy1 - 10, x0 + 34, wy0 + 8);
         g2.fillStyle(0x2d2a32, 1);
-        g2.fillRoundedRect(door.x + 8, door.y + door.h * 0.58, 14, 5, 2);
+        g2.fillRoundedRect(x0 + 8, wy1 + 14, 14, 5, 2); // handle
+        g2.lineStyle(4, ink, 1);
+        g2.lineBetween(pillarX(wy1) - 4, wy1 - 6, pillarX(wy1) + 8, wy1 - 2);
+        g2.fillStyle(0x2d2a32, 1);
+        g2.fillRoundedRect(pillarX(wy1) + 4, wy1 - 22, 9, 26, 3); // mirror
         return;
       }
       g2.fillStyle(C.doorway, 1);
@@ -786,13 +786,17 @@ export class BusView extends Phaser.GameObjects.Container {
         leaf.fillStyle(shade(body, -0.04), 1);
         leaf.fillRect(x0, 0, door.w, door.h);
         leaf.strokeRect(x0, 0, door.w, door.h);
+        // its window lines up with the side windows; the handle is at its front edge, where you pull it back
+        const wy = L.top + 26 - door.y;
         leaf.fillStyle(C.glass, 1);
-        leaf.fillRoundedRect(x0 + 5, 7, door.w - 10, door.h * 0.44, cab ? 6 : 4);
-        leaf.strokeRoundedRect(x0 + 5, 7, door.w - 10, door.h * 0.44, cab ? 6 : 4);
+        leaf.fillRoundedRect(x0 + 10, wy, door.w - 20, 50, 4);
+        leaf.strokeRoundedRect(x0 + 10, wy, door.w - 20, 50, 4);
+        leaf.lineStyle(3, ink, 0.8);
+        leaf.lineBetween(x0 + door.w / 2, wy, x0 + door.w / 2, wy + 50);
         leaf.fillStyle(0x2d2a32, 1);
-        leaf.fillRoundedRect(cab ? x0 + door.w - 22 : x0 + door.w - 20, door.h * 0.58, 14, 5, 2); // the handle
-        leaf.lineStyle(2, shade(body, -0.3), 1);
-        leaf.lineBetween(x0 + 3, door.h * 0.78, x0 + door.w - 3, door.h * 0.78);
+        leaf.fillRoundedRect(x0 + door.w - 16, wy + 62, 6, 16, 2); // the handle
+        leaf.lineStyle(3, shade(body, -0.25), 1);
+        leaf.lineBetween(x0 + 3, L.bottom - 56 - door.y, x0 + door.w - 3, L.bottom - 56 - door.y);
         this.leafSpecs.push({ g: leaf, kind: 'slide', x: leaf.x, slide: door.w * 0.95 });
         this.bodyC.add(leaf);
       });
