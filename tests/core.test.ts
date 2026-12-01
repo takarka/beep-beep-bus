@@ -68,7 +68,7 @@ describe('bus layout', () => {
           const L = computeLayout({ body, doors, wheels });
           // the short van and the Gazelle have at most two doors: the cab door and a sliding door
           const small = body === 'van' || body === 'gazelle';
-          expect(L.doors).toHaveLength(small ? Math.min(doors, 2) : doors);
+          expect(L.doors).toHaveLength(body === 'gazelle' ? 2 : small ? Math.min(doors, 2) : doors);
           L.doors.forEach((d, i) => {
             expect(d.x).toBeGreaterThan(L.backX);
             expect(d.x + d.w).toBeLessThan(L.boxFrontX);
