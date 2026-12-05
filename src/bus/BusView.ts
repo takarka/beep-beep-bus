@@ -838,6 +838,13 @@ export class BusView extends Phaser.GameObjects.Container {
     g3.strokeRoundedRect(L.frontX - 10, L.bottom - 16, 16, 14, 4);
     g3.fillRoundedRect(L.backX - 6, L.bottom - 16, 14, 14, 4);
     g3.strokeRoundedRect(L.backX - 6, L.bottom - 16, 14, 14, 4);
+    // the exhaust pipe sticking out under the back
+    g3.fillStyle(0x6b6770, 1);
+    g3.lineStyle(3, ink, 1);
+    g3.fillRoundedRect(L.exhaust.x, L.exhaust.y - 4, 24, 8, 3);
+    g3.strokeRoundedRect(L.exhaust.x, L.exhaust.y - 4, 24, 8, 3);
+    g3.fillStyle(0x2d2a32, 1);
+    g3.fillEllipse(L.exhaust.x + 1, L.exhaust.y, 4, 7);
     g3.fillStyle(C.red, 1);
     g3.fillRoundedRect(L.taillight.x - 6, L.taillight.y - 10, 10, 20, 3);
     g3.strokeRoundedRect(L.taillight.x - 6, L.taillight.y - 10, 10, 20, 3);

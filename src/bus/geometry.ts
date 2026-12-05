@@ -32,6 +32,8 @@ export interface BusLayout {
   numberBadge: { x: number; y: number; r: number };
   headlight: { x: number; y: number };
   taillight: { x: number; y: number };
+  /** The end of the exhaust pipe, under the back of the bus: smoke (and the nitro flame) come out here. */
+  exhaust: { x: number; y: number };
 }
 
 export const BODY_SIZE = {
@@ -171,6 +173,7 @@ export function computeLayout(d: Pick<BusDesign, 'body' | 'doors' | 'wheels'>): 
     numberBadge,
     headlight: { x: gaz ? frontX - 9 : frontX - 14, y: gaz ? bottom - 46 : bottom - 34 },
     taillight: { x: backX + 8, y: bottom - 36 },
+    exhaust: { x: backX - 8, y: bottom - 4 },
   };
 }
 

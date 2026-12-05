@@ -44,6 +44,7 @@ import { LaneTraffic, type LaneCrash } from '../traffic/LaneTraffic';
 import { Crossing, depthForY } from '../traffic/Crossing';
 import { createLaneMotion, startLaneChange, stepLaneChange, type LaneIndex, type LaneMotion } from '../traffic/lanes';
 import { precipKind, resolveEnv } from '../core/world';
+import { exhaustLook } from '../core/exhaust';
 import { Button, HoldButton, floatText, label } from '../ui/widgets';
 import { addAudioToggles } from './MenuScene';
 
@@ -207,6 +208,9 @@ export class DriveScene extends Phaser.Scene {
   private nitroBar!: G;
   private nitroShown = -1;
   private flame: Phaser.GameObjects.Particles.ParticleEmitter | null = null;
+  /** Puffs from the exhaust pipe: hardly seen in summer, thick white clouds in winter. */
+  private exhaust: Phaser.GameObjects.Particles.ParticleEmitter | null = null;
+  private exhaustEvery = 0;
   private streaks: Phaser.GameObjects.Particles.ParticleEmitter | null = null;
   /** Speed bumps the bus has already driven over. */
   private bumpsDone = new Set<number>();
@@ -290,6 +294,8 @@ export class DriveScene extends Phaser.Scene {
     this.busLane = createLaneMotion(0);
     this.lastBlinkerPhase = -1;
     this.flame = null;
+    this.exhaust = null;
+    this.exhaustEvery = 0;
     this.streaks = null;
     this.banner = null;
     this.pauseLayer = null;
@@ -313,6 +319,7 @@ export class DriveScene extends Phaser.Scene {
     this.leadNow = this.camLead;
     this.bus.setNight(env.time === 'night');
     this.bus.setWipers(env.precip);
+    this.createExhaust(env);
     this.bus.setDamage(1 - this.health / MAX_HEALTH);
     this.updateSmoke();
     this.traffic = new TrafficManager(this, {
@@ -1308,18 +1315,18 @@ export class DriveScene extends Phaser.Scene {
       this.cameras.main.shake(180, 0.004);
       if (!this.flame) {
         this.flame = this.add.particles(0, 0, 'dot', {
-          lifespan: 320,
+          lifespan: 360,
           speedX: { min: -420, max: -260 },
-          speedY: { min: -50, max: 50 },
-          scale: { start: 1.6, end: 0 },
-          alpha: { start: 0.95, end: 0 },
-          tint: [0xffd23f, 0xf4a261, 0xe63946],
-          blendMode: 'ADD',
+          speedY: { min: -40, max: 20 },
+          scale: { start: 1.7, end: 0.2 },
+          alpha: { start: 1, end: 0 },
+          tint: [0xfff3b0, 0xffd23f, 0xff9f1c, 0xe63946],
+          // normal blending: on white winter steam an additive flame would turn white and vanish
           frequency: 14,
           quantity: 2,
           emitting: false,
         });
-        this.flame.setDepth(11);
+        this.flame.setDepth(12);
         this.streaks = this.add.particles(GAME_W + 20, 0, 'raindrop', {
           y: { min: 130, max: 560 },
           speedX: { min: -1900, max: -1500 },
@@ -1341,12 +1348,51 @@ export class DriveScene extends Phaser.Scene {
     }
   }
 
+  /** Where the exhaust pipe ends, in the world. */
+  private exhaustWorld(): { x: number; y: number } {
+    const L = this.bus.layout;
+    const s = this.bus.scaleX;
+    const lift = bridgeLiftAt(this.level.bridges, this.bus.x);
+    return { x: this.bus.x + L.exhaust.x * s, y: this.busLane.y - lift + L.exhaust.y * s };
+  }
+
   private nitroEffects(): void {
     if (this.boosting && this.flame) {
-      const L = this.bus.layout;
-      const lift = bridgeLiftAt(this.level.bridges, this.bus.x);
-      // at the height of the rear window: lower down it would hide behind the brake pedal on a touch screen
-      this.flame.setPosition(this.bus.x + L.backX * this.bus.scaleX - 6, this.busLane.y - lift - 95);
+      // the nitro fire comes out of the exhaust pipe, low at the back
+      const p = this.exhaustWorld();
+      this.flame.setPosition(p.x - 4, p.y);
+    }
+  }
+
+  private createExhaust(env: Env): void {
+    const look = exhaustLook(env, 0);
+    this.exhaustEvery = look.every;
+    this.exhaust = this.add.particles(0, 0, 'dot', {
+      lifespan: { min: look.lifespan * 0.7, max: look.lifespan },
+      speedX: { min: -70, max: -25 },
+      speedY: { min: -30, max: -8 },
+      accelerationY: -14, // warm puffs rise
+      scale: { start: look.scaleStart, end: look.scaleEnd },
+      alpha: { start: look.alpha, end: 0 },
+      tint: look.tint,
+      frequency: look.every,
+      quantity: 1,
+    });
+    this.exhaust.setDepth(9);
+  }
+
+  /** Follows the exhaust pipe and puffs more while the gas is pushed (and when it is cold). */
+  private exhaustEffects(gas: boolean): void {
+    const e = this.exhaust;
+    if (!e) return;
+    const p = this.exhaustWorld();
+    e.setPosition(p.x, p.y);
+    e.setDepth(this.bus.depth - 0.01);
+    const load = gas && this.phase === 'driving' ? Math.min(1, 0.4 + Math.max(this.v, this.vr) / 300) : 0;
+    const every = exhaustLook(this.envNow, load).every;
+    if (every !== this.exhaustEvery) {
+      this.exhaustEvery = every;
+      e.frequency = every;
     }
   }
 
@@ -2141,6 +2187,7 @@ export class DriveScene extends Phaser.Scene {
       }
     }
     this.nitroEffects();
+    this.exhaustEffects(gas);
     this.checkBumps(prevX);
     this.wearEffects(dt);
     this.useFuel(dt, gas && this.phase === 'driving', this.boosting);
