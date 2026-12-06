@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { GAME_W } from '../config';
+import { bridgeLiftAt, type BridgeData } from '../core/bridge';
 import { mulberry32, type Rng } from '../core/rng';
 import { PASSENGER_VARIANTS, STREET_Y, WALK_FRAMES } from '../ui/textures';
 
@@ -23,7 +24,9 @@ interface Walker {
   x: number;
   dir: 1 | -1;
   speed: number;
+  /** Where on the pavement this person likes to walk (feet y), and where they are now (they step aside). */
   feetY: number;
+  y: number;
   scale: number;
   far: boolean;
   phase: number;
@@ -36,7 +39,16 @@ interface Walker {
 export interface WalkerOpts {
   night: boolean;
   rainy: boolean;
+  /** The bridges on the route: people walk up and over them with the road. */
+  bridges?: () => readonly BridgeData[];
+  /** Stretches of the near pavement taken by a bus shelter, petrol pumps or a workshop: people walk round them. */
+  blocked?: () => ReadonlyArray<{ x0: number; x1: number }>;
 }
+
+/** On a bridge there is no near pavement, only the kerb at the edge of the deck: people walk along it. */
+const BRIDGE_KERB_Y = STREET_Y + 190;
+/** The strip of pavement next to the road, in front of a bus shelter or a workshop. */
+const PAST_OBSTACLE_Y = 646;
 
 export class Walkers {
   private walkers: Walker[] = [];
@@ -68,7 +80,8 @@ export class Walkers {
     let variant = Math.floor(rng() * PASSENGER_VARIANTS);
     if (kid) variant = rng() < 0.5 ? 2 : 5; // the two children
     const feetY = (far ? FAR_FEET : NEAR_FEET)[0] + rng() * ((far ? FAR_FEET : NEAR_FEET)[1] - (far ? FAR_FEET : NEAR_FEET)[0]);
-    const depth = far ? -4.8 + feetY / 100000 : 20 + (feetY - 650) / 1000;
+    // (far people stand above the bridge deck, so they are not hidden when they cross it)
+    const depth = far ? -4.1 + feetY / 100000 : 20 + (feetY - 650) / 1000;
     const img = this.scene.add.image(x, feetY, `side${variant}_1`).setOrigin(0.5, 1).setScale(scale).setDepth(depth);
     const speed = speedIn ?? (far ? 22 + rng() * 22 : 34 + rng() * 38);
     let dog: Phaser.GameObjects.Image | null = null;
@@ -82,7 +95,9 @@ export class Walkers {
         .setTint(UMBRELLA_TINTS[Math.floor(rng() * UMBRELLA_TINTS.length)]!)
         .setDepth(depth + 0.0001);
     }
-    this.walkers.push({ img, dog, umbrella, variant, x, dir, speed, feetY, scale, far, phase: rng() * 4, pause: 0, hop: 0 });
+    const w: Walker = { img, dog, umbrella, variant, x, dir, speed, feetY, y: feetY, scale, far, phase: rng() * 4, pause: 0, hop: 0 };
+    w.y = this.laneFor(w).y;
+    this.walkers.push(w);
     // sometimes a parent with a child, walking together
     if (!kid && !dog && rng() < 0.18) this.spawn(far, x - dir * 34 * scale * 1.2, dir, speed, true);
   }
@@ -123,15 +138,37 @@ export class Walkers {
       // walking people are seen from the side, facing where they go; standing ones turn to look at the street
       w.img.setTexture(standing ? `pax${w.variant}` : `side${w.variant}_${frame}`);
       w.img.setFlipX(!standing && w.dir < 0);
-      w.img.setPosition(w.x, w.feetY - bob - jump);
+      const lane = this.laneFor(w);
+      w.y += (lane.y - w.y) * Math.min(1, dt * 4);
+      const lift = this.opts.bridges ? bridgeLiftAt(this.opts.bridges(), w.x) : 0;
+      const groundY = w.y - lift;
+      w.img.setDepth(lane.depth);
+      w.dog?.setDepth(lane.depth);
+      w.umbrella?.setDepth(lane.depth + 0.0001);
+      w.img.setPosition(w.x, groundY - bob - jump);
       w.img.setAngle(0);
       if (w.dog) {
         w.dog.setTexture(standing || Math.floor(frame / 2) % 2 === 1 ? 'dogB' : 'dogA');
         w.dog.setFlipX(w.dir < 0);
-        w.dog.setPosition(w.x + w.dir * 52 * w.scale, w.feetY - (standing ? 0 : bob * 0.6));
+        w.dog.setPosition(w.x + w.dir * 52 * w.scale, groundY - (standing ? 0 : bob * 0.6));
       }
-      if (w.umbrella) w.umbrella.setPosition(w.x, w.feetY - bob - jump - 90 * w.scale);
+      if (w.umbrella) w.umbrella.setPosition(w.x, groundY - bob - jump - 90 * w.scale);
     }
+  }
+
+  /**
+   * Where a person should walk right now (feet y on a flat road, before the bridge lift) and how they are layered.
+   * Near the bridge the near pavement ends and people step onto the kerb of the deck; at a bus shelter,
+   * petrol pumps or a workshop they step aside to the strip next to the road and pass behind them.
+   */
+  private laneFor(w: Walker): { y: number; depth: number } {
+    const base = { y: w.feetY, depth: w.far ? -4.1 + w.feetY / 100000 : 20 + (w.feetY - 650) / 1000 };
+    if (w.far) return base;
+    const bridges = this.opts.bridges?.() ?? [];
+    if (bridges.some((b) => w.x > b.x0 - 160 && w.x < b.x1 + 160)) return { y: BRIDGE_KERB_Y, depth: 20 };
+    const blocked = this.opts.blocked?.() ?? [];
+    if (blocked.some((z) => w.x > z.x0 - 70 && w.x < z.x1 + 70)) return { y: PAST_OBSTACLE_Y + (w.feetY % 7), depth: 18.5 };
+    return base;
   }
 
   /** The bus honks: everybody on the screen hops for a moment. */

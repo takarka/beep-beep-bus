@@ -150,6 +150,8 @@ export class DriveScene extends Phaser.Scene {
   private junction: JunctionRt | null = null;
   private barObjs: Phaser.GameObjects.GameObject[] = [];
   private envNow!: Env;
+  /** Stretches of the near pavement with a bus shelter, pumps or a workshop on them (walkers go round). */
+  private sidewalkBlocks: Array<{ x0: number; x1: number }> = [];
   private backdrop!: ReturnType<typeof createScenery>;
   private bus!: BusView;
   private score!: ScoreKeeper;
@@ -250,6 +252,7 @@ export class DriveScene extends Phaser.Scene {
     this.plan = planJunction(n);
     this.junction = null;
     this.barObjs = [];
+    this.sidewalkBlocks = [];
     this.level = this.plan ? this.plan.trunk : generateLevel(n);
     this.score = new ScoreKeeper();
     this.stops = [];
@@ -340,7 +343,12 @@ export class DriveScene extends Phaser.Scene {
       off: !getSettings().traffic,
     });
     this.lane.prewarm(START_X);
-    this.walkers = new Walkers(this, { night: env.time === 'night', rainy: env.precip && env.season !== 'winter' });
+    this.walkers = new Walkers(this, {
+      night: env.time === 'night',
+      rainy: env.precip && env.season !== 'winter',
+      bridges: () => this.level.bridges,
+      blocked: () => this.sidewalkBlocks,
+    });
     this.walkers.prewarm(Phaser.Math.Clamp(START_X - this.camLead, 0, this.level.length - GAME_W));
     this.bus.setPassengers(0);
     this.bridgeViews = [];
@@ -944,6 +952,10 @@ export class DriveScene extends Phaser.Scene {
     part.stations.forEach((sx) => this.createStation(sx, 'fuel'));
     part.depots.forEach((sx) => this.createStation(sx, 'depot'));
     for (const b of part.bridges) this.bridgeViews.push(new BridgeView(this, b, env));
+    const len = this.bus.lengthWorld();
+    for (const item of part.items) if (item.kind === 'stop') this.sidewalkBlocks.push({ x0: item.zoneEnd - len - 20, x1: item.zoneEnd + 100 });
+    for (const x of part.stations) this.sidewalkBlocks.push({ x0: x - 270, x1: x - 60 });
+    for (const x of part.depots) this.sidewalkBlocks.push({ x0: x - 350, x1: x });
   }
 
   private createHud(): void {
