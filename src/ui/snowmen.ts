@@ -213,6 +213,9 @@ export function createSnowmanSpot(scene: Phaser.Scene, spot: SnowmanSpot, night:
   let hits = 0;
 
   const folk: Phaser.GameObjects.Image[] = [];
+  const hops: Array<() => void> = [];
+  /** false while it is being knocked down, true once it is a heap and the next taps build it up again */
+  let building = false;
   if (spot.kind === 'lone') {
     scene.tweens.add({ targets: body, scaleX: { from: 1, to: 1.015 }, yoyo: true, repeat: -1, duration: 2400, ease: 'Sine.easeInOut' });
   } else {
@@ -225,18 +228,36 @@ export function createSnowmanSpot(scene: Phaser.Scene, spot: SnowmanSpot, night:
         .setFlipX(dir < 0);
     const dad = person(spot.dad, 78);
     folk.push(dad);
-    scene.tweens.add({ targets: dad, y: dad.y - 6, yoyo: true, repeat: -1, duration: 700, ease: 'Sine.easeOut', delay: 400 });
+    hops.push(() => scene.tweens.add({ targets: dad, y: SIDEWALK_FEET_Y - 4 - 6, yoyo: true, repeat: -1, duration: 700, ease: 'Sine.easeOut', delay: 400 }));
     spot.kids.forEach((kid, i) => {
       const img = person(kid === 'son' ? 5 : 2, -70 - i * 52);
       folk.push(img);
-      scene.tweens.add({ targets: img, y: img.y - 14, yoyo: true, repeat: -1, duration: 380 + i * 90, ease: 'Sine.easeOut', delay: i * 230 });
+      hops.push(() => scene.tweens.add({ targets: img, y: SIDEWALK_FEET_Y - 4 - 14, yoyo: true, repeat: -1, duration: 380 + i * 90, ease: 'Sine.easeOut', delay: i * 230 }));
     });
+    hops.forEach((h) => h());
   }
 
   // tap it to knock it down, bit by bit
   const zone = scene.add.zone(spot.x, y - 56, 96, 128).setInteractive({ useHandCursor: true }).setDepth(19.8);
+  /** Tapping a heap builds the snowman up again, one part per tap, in the opposite order. */
+  const rebuild = (): void => {
+    hits--;
+    audio.pop();
+    scene.cameras.main.shake(50, 0.0015);
+    puff(scene, spot.x, y - (hits >= 3 ? 40 : 96), night, 7);
+    redraw(hits);
+    scene.tweens.add({ targets: body, scaleY: { from: 0.94, to: 1 }, duration: 200, ease: 'Back.easeOut' });
+    if (hits === SNOWMAN_HITS - 1) {
+      // the family cheer up as soon as it starts to grow
+      folk.forEach((f, i) => scene.tweens.add({ targets: f, y: SIDEWALK_FEET_Y - 4 - 10, yoyo: true, duration: 160, delay: i * 70, onComplete: () => f.setY(SIDEWALK_FEET_Y - 4) }));
+    }
+    if (hits <= 0) {
+      building = false;
+      hops.forEach((h) => scene.time.delayedCall(450, h));
+    }
+  };
   zone.on('pointerdown', () => {
-    if (hits >= SNOWMAN_HITS) return;
+    if (building) return rebuild();
     hits++;
     audio.crunch();
     const before = partsAfter(hits - 1);
@@ -276,12 +297,12 @@ export function createSnowmanSpot(scene: Phaser.Scene, spot: SnowmanSpot, night:
     redraw(hits);
     if (hits >= SNOWMAN_HITS) {
       audio.pop();
-      // the family flinch and then just stand there
+      building = true;
+      // the family flinch and then just stand there (until the child builds the snowman again)
       folk.forEach((f, i) => {
         scene.tweens.killTweensOf(f);
         scene.tweens.add({ targets: f, y: SIDEWALK_FEET_Y - 4 - 12, yoyo: true, duration: 140, delay: i * 80, onComplete: () => f.setY(SIDEWALK_FEET_Y - 4) });
       });
-      zone.disableInteractive();
     } else {
       folk.forEach((f) => scene.tweens.add({ targets: f, scaleY: PAX_SCALE_SNOW * 1.05, yoyo: true, duration: 90 }));
     }
