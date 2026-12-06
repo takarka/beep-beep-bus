@@ -602,13 +602,15 @@ export class DriveScene extends Phaser.Scene {
     drawStopSign(sign, sx, 530, 30);
 
     // A glass shelter with a bench inside, and one more bench beside it (behind the waiting people).
-    const shelterW = Math.min(260, Math.max(150, (x1 - x0) * 0.62));
+    const shelterW = Math.min(220, Math.max(150, (x1 - x0) * 0.55));
     const furniture = this.add.graphics().setDepth(19);
     drawShelter(furniture, x0 + 22, SIDEWALK_FEET_Y, shelterW, night);
     const seats: Seat[] = shelterSeats(x0 + 22, SIDEWALK_FEET_Y, shelterW);
-    if (x1 - x0 - shelterW > 140) {
-      drawBench(furniture, x1 - 120, SIDEWALK_FEET_Y, 96);
-      seats.push(...benchSeats(x1 - 120, SIDEWALK_FEET_Y, 96));
+    // a second bench beside the shelter only when there is room for a proper gap between them (and before the sign)
+    const benchX = x0 + 22 + shelterW + 70;
+    if (benchX + 96 <= x1 + 40) {
+      drawBench(furniture, benchX, SIDEWALK_FEET_Y, 96);
+      seats.push(...benchSeats(benchX, SIDEWALK_FEET_Y, 96));
     }
     // some people sit on the benches (about half of them, as long as there are free seats), the rest stand
     for (let i = seats.length - 1; i > 0; i--) {
