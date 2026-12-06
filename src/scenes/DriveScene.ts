@@ -30,7 +30,7 @@ import { TrafficLightModel, type LightState } from '../core/traffic';
 import { t, type TextKey } from '../i18n';
 import { benchSeats, drawBench, drawShelter, shelterSeats, type Seat } from '../ui/stopShelter';
 import { Icons, drawChildrenSign, drawCrosswalkSign, drawMiniLight, drawPlaceIcon, drawRoadStopSign, drawStar, drawStopSign } from '../ui/draw';
-import { GROUND_Y, PASSENGER_VARIANTS, SIDEWALK_FEET_Y, SIT_HIP, STREET_Y, isKid } from '../ui/textures';
+import { GROUND_Y, PASSENGER_VARIANTS, SIDEWALK_FEET_Y, SIT_HIP, STREET_Y, WALK_FRAMES, isKid } from '../ui/textures';
 import { BridgeView } from '../ui/bridge';
 import { createScenery } from '../ui/scenery';
 import { cityForLevel, landmarkForLevel } from '../core/campaign';
@@ -1911,6 +1911,47 @@ export class DriveScene extends Phaser.Scene {
     return doors.reduce((best, d) => (Math.abs(d - x) < Math.abs(best - x) ? d : best), doors[0]!);
   }
 
+  /** World y of a door's threshold (the bottom of the doorway) and of the kerb next to the bus. */
+  private doorSteps(): { threshold: number; kerb: number; pavement: number } {
+    const threshold = this.bus.y + (this.bus.layout.bottom - 4) * this.bus.scaleY;
+    return { threshold, kerb: STREET_Y + 190, pavement: STREET_Y + 212 };
+  }
+
+  /** A person walks (seen from the side, with real steps) to a point on the pavement. */
+  private walkTo(img: Phaser.GameObjects.Image, variant: number, x: number, y: number, speed = 170): Promise<void> {
+    const x0 = img.x;
+    const y0 = img.y;
+    const dist = Math.hypot(x - x0, y - y0);
+    if (dist < 2) return Promise.resolve();
+    if (Math.abs(x - x0) > 1) img.setFlipX(x < x0);
+    const prog = { t: 0 };
+    return this.tween({
+      targets: prog,
+      t: 1,
+      duration: (dist / speed) * 1000,
+      ease: 'Linear',
+      onUpdate: () => {
+        img.setPosition(x0 + (x - x0) * prog.t, y0 + (y - y0) * prog.t);
+        img.setTexture(`side${variant}_${Math.floor((dist * prog.t) / 6) % WALK_FRAMES}`);
+      },
+    });
+  }
+
+  /** One step up or down (onto the kerb, onto the bus step): the foot lifts a little on the way. */
+  private stepTo(img: Phaser.GameObjects.Image, variant: number, y: number, ms = 170): Promise<void> {
+    const y0 = img.y;
+    const prog = { t: 0 };
+    img.setTexture(`side${variant}_2`);
+    return this.tween({
+      targets: prog,
+      t: 1,
+      duration: ms,
+      ease: 'Sine.easeInOut',
+      onUpdate: () => img.setY(y0 + (y - y0) * prog.t - Math.sin(Math.PI * prog.t) * 7),
+      onComplete: () => img.setTexture(`side${variant}_0`),
+    });
+  }
+
   private async serveStop(stop: StopRt): Promise<void> {
     this.phase = 'serving';
     stop.state = 'serving';
@@ -1925,12 +1966,17 @@ export class DriveScene extends Phaser.Scene {
     this.aboardDestinations = stop.last ? [] : remaining;
     this.refreshDestinationHud();
     const doors = this.bus.doorWorldXs();
+    const steps = this.doorSteps();
     for (let i = 0; i < leaving; i++) {
       const dx = doors[i % doors.length]!;
+      const variant = Math.floor(this.rng() * PASSENGER_VARIANTS);
+      const dir: 1 | -1 = i % 2 === 0 ? -1 : 1;
+      // somebody appears in the doorway, steps down onto the kerb and the pavement, and walks off
       const img = this.add
-        .image(dx, GROUND_Y - 20, `pax${Math.floor(this.rng() * PASSENGER_VARIANTS)}`)
+        .image(dx, steps.threshold, `side${variant}_0`)
         .setOrigin(0.5, 1)
-        .setScale(PAX_SCALE * 0.8)
+        .setScale(PAX_SCALE * 0.92)
+        .setFlipX(dir < 0)
         .setAlpha(0)
         .setDepth(21);
       this.aboard--;
@@ -1945,11 +1991,15 @@ export class DriveScene extends Phaser.Scene {
         audio.coin();
       }
       this.refreshHud();
-      await this.tween({ targets: img, alpha: 1, y: SIDEWALK_FEET_Y, scale: PAX_SCALE, duration: 320, ease: 'Quad.easeOut' });
-      const dir = i % 2 === 0 ? -1 : 1;
-      this.tweens.add({ targets: img, angle: { from: -6, to: 6 }, yoyo: true, repeat: 4, duration: 150 });
-      this.tweens.add({ targets: img, x: dx + dir * 420, alpha: 0, duration: 1600, onComplete: () => img.destroy() });
-      await this.wait(150);
+      await this.tween({ targets: img, alpha: 1, duration: 140 });
+      await this.stepTo(img, variant, (steps.threshold + steps.kerb) / 2);
+      this.tweens.add({ targets: img, scale: PAX_SCALE, duration: 300 });
+      await this.stepTo(img, variant, steps.kerb);
+      await this.stepTo(img, variant, steps.pavement, 150);
+      // from here on they are one of the townspeople walking along the pavement
+      this.walkers.addPerson(img.x, img.y, dir, variant);
+      img.destroy();
+      await this.wait(120);
     }
 
     // Waiting people get on. First everybody who was sitting gets up (all at once, they heard the doors open).
@@ -1972,12 +2022,13 @@ export class DriveScene extends Phaser.Scene {
       p.arm.destroy();
       p.img.setAngle(0);
       const door = this.nearestDoor(p.img.x);
-      const dist = Math.abs(door - p.img.x);
-      const walk = this.tweens.add({ targets: p.img, angle: { from: -6, to: 6 }, yoyo: true, repeat: -1, duration: 140 });
-      if (dist > 2) await this.tween({ targets: p.img, x: door, duration: Math.max(150, dist * 3.2), ease: 'Linear' });
-      walk.stop();
-      p.img.setAngle(0);
-      await this.tween({ targets: p.img, y: GROUND_Y - 24, scale: PAX_SCALE * 0.75, alpha: 0, duration: 300, ease: 'Quad.easeIn' });
+      // walk along the pavement to the door (with real steps), step up onto the kerb and into the bus
+      await this.walkTo(p.img, p.variant, door, steps.pavement);
+      await this.stepTo(p.img, p.variant, steps.kerb, 150);
+      this.tweens.add({ targets: p.img, scale: PAX_SCALE * 0.92, duration: 320 });
+      await this.stepTo(p.img, p.variant, (steps.threshold + steps.kerb) / 2);
+      await this.stepTo(p.img, p.variant, steps.threshold);
+      await this.tween({ targets: p.img, alpha: 0, y: p.img.y - 4, duration: 180, ease: 'Quad.easeIn' });
       p.img.destroy();
       this.aboard++;
       this.aboardDestinations.push(p.destination);

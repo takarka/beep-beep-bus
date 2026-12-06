@@ -70,14 +70,19 @@ export class Walkers {
     for (const far of [false, true]) for (let i = 0; i < this.target(far); i++) this.spawn(far, scrollX + this.rng() * GAME_W);
   }
 
-  private spawn(far: boolean, x0: number, dirIn?: 1 | -1, speedIn?: number, kid?: boolean): void {
+  /** Somebody who just got off the bus joins the people walking along the pavement. */
+  addPerson(x: number, y: number, dir: 1 | -1, variant: number): void {
+    this.spawn(false, x, dir, undefined, false, { variant, y, alone: true });
+  }
+
+  private spawn(far: boolean, x0: number, dirIn?: 1 | -1, speedIn?: number, kid?: boolean, given?: { variant: number; y: number; alone: boolean }): void {
     let x = x0;
     const rng = this.rng;
     const dir = dirIn ?? (rng() < 0.5 ? 1 : -1);
     const scale = far ? FAR_SCALE : NEAR_SCALE;
     // keep people apart: if somebody is already there, step aside a little (children walk right beside their parent)
-    if (!kid) for (let tries = 0; tries < 8 && this.walkers.some((o) => o.far === far && Math.abs(o.x - x) < 110 * scale + 40); tries++) x += (rng() < 0.5 ? -1 : 1) * (90 + rng() * 120);
-    let variant = Math.floor(rng() * PASSENGER_VARIANTS);
+    if (!kid && !given) for (let tries = 0; tries < 8 && this.walkers.some((o) => o.far === far && Math.abs(o.x - x) < 110 * scale + 40); tries++) x += (rng() < 0.5 ? -1 : 1) * (90 + rng() * 120);
+    let variant = given ? given.variant : Math.floor(rng() * PASSENGER_VARIANTS);
     if (kid) variant = rng() < 0.5 ? 2 : 5; // the two children
     const feetY = (far ? FAR_FEET : NEAR_FEET)[0] + rng() * ((far ? FAR_FEET : NEAR_FEET)[1] - (far ? FAR_FEET : NEAR_FEET)[0]);
     // (far people stand above the bridge deck, so they are not hidden when they cross it)
@@ -85,7 +90,7 @@ export class Walkers {
     const img = this.scene.add.image(x, feetY, `side${variant}_1`).setOrigin(0.5, 1).setScale(scale).setDepth(depth);
     const speed = speedIn ?? (far ? 22 + rng() * 22 : 34 + rng() * 38);
     let dog: Phaser.GameObjects.Image | null = null;
-    if (!kid && rng() < 0.16) dog = this.scene.add.image(x, feetY, 'dogB').setOrigin(0.5, 1).setScale(scale * 0.8).setDepth(depth);
+    if (!kid && !given && rng() < 0.16) dog = this.scene.add.image(x, feetY, 'dogB').setOrigin(0.5, 1).setScale(scale * 0.8).setDepth(depth);
     let umbrella: Phaser.GameObjects.Image | null = null;
     if (this.opts.rainy) {
       umbrella = this.scene.add
@@ -96,10 +101,10 @@ export class Walkers {
         .setDepth(depth + 0.0001);
     }
     const w: Walker = { img, dog, umbrella, variant, x, dir, speed, feetY, y: feetY, scale, far, phase: rng() * 4, pause: 0, hop: 0 };
-    w.y = this.laneFor(w).y;
+    w.y = given ? given.y : this.laneFor(w).y;
     this.walkers.push(w);
     // sometimes a parent with a child, walking together
-    if (!kid && !dog && rng() < 0.18) this.spawn(far, x - dir * 34 * scale * 1.2, dir, speed, true);
+    if (!given && !kid && !dog && rng() < 0.18) this.spawn(far, x - dir * 34 * scale * 1.2, dir, speed, true);
   }
 
   update(dt: number, scrollX: number): void {
