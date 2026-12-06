@@ -1,12 +1,12 @@
 import { mulberry32, pick, randInt } from './rng';
 
 /**
- * Snowmen along the pavement in winter: now and then a lone one, and now and then a family building or admiring one
- * (dad with his son and / or daughter). Not too many: one place every few thousand pixels, never at a bus stop,
+ * Snowmen along the pavement in winter: now and then a lone one, and now and then a family (dad with his son and / or
+ * daughter) standing by a finished one. A tap on a snowman knocks it down bit by bit. Not too many: one place every few thousand pixels, never at a bus stop,
  * petrol station, depot, junction or bridge. Pure maths (no Phaser).
  */
 
-export type SnowmanKind = 'lone' | 'building' | 'finished';
+export type SnowmanKind = 'lone' | 'family';
 export type SnowmanHat = 'bucket' | 'top' | 'beanie';
 
 export interface SnowmanSpot {
@@ -25,7 +25,10 @@ export interface SnowmanSpot {
 }
 
 /** How much road a spot needs on each side of its x (a family scene is wider). */
-export const SNOWMAN_ROOM = { lone: 90, building: 230, finished: 230 } as const;
+export const SNOWMAN_ROOM = { lone: 90, family: 230 } as const;
+
+/** How many taps it takes to knock a snowman down completely. */
+export const SNOWMAN_HITS = 5;
 
 export const SNOWMAN_GAP = { min: 3400, max: 5200 } as const;
 
@@ -40,7 +43,7 @@ export function isClear(x: number, room: number, avoid: ReadonlyArray<readonly [
 
 /**
  * Places the snowmen between `from` and `to`. `avoid` are ranges of world x that must stay free (stops, stations…).
- * About one place in three is a lone snowman, the rest a family.
+ * Two places in five are a lone snowman, the rest a family.
  */
 export function planSnowmen(from: number, to: number, seed: number, avoid: ReadonlyArray<readonly [number, number]>): SnowmanSpot[] {
   const rng = mulberry32(seed);
@@ -48,7 +51,7 @@ export function planSnowmen(from: number, to: number, seed: number, avoid: Reado
   let x = from + 600 + rng() * 1400;
   while (x < to) {
     const r = rng();
-    const kind: SnowmanKind = r < 0.38 ? 'lone' : r < 0.72 ? 'building' : 'finished';
+    const kind: SnowmanKind = r < 0.4 ? 'lone' : 'family';
     const room = SNOWMAN_ROOM[kind];
     if (isClear(x, room, avoid)) {
       const kidsRoll = rng();

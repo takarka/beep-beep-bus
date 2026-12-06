@@ -174,6 +174,19 @@ export class MenuScene extends Phaser.Scene {
       },
     });
     label(this, 448, 650, t('damageOpt'), { size: 28, color: C.ink, stroke: C.cream, strokeThickness: 5 }).setOrigin(0, 0.5);
+    // Turns on / off: junctions with a choice of two streets (off for now).
+    const turns: Button = new Button(this, 70, 556, {
+      r: 36,
+      color: getSettings().junction ? C.green : ASSIST_OFF,
+      icon: (g, s) => Icons.fork(g, s),
+      onClick: () => {
+        const on = !getSettings().junction;
+        updateSettings({ junction: on });
+        turns.setColor(on ? C.green : ASSIST_OFF);
+      },
+    });
+    label(this, 118, 556, t('turnsOpt'), { size: 28, color: C.ink, stroke: C.cream, strokeThickness: 5 }).setOrigin(0, 0.5);
+
     // Traffic on / off: with it off the road is empty, only our bus.
     const cars: Button = new Button(this, 760, 650, {
       r: 36,

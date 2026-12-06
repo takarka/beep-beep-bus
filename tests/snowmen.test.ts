@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SNOWMAN_GAP, SNOWMAN_ROOM, isClear, planSnowmen } from '../src/core/snowmen';
+import { SNOWMAN_GAP, SNOWMAN_HITS, SNOWMAN_ROOM, isClear, planSnowmen } from '../src/core/snowmen';
 
 describe('snowmen', () => {
   it('are placed along the road, not too often, and not too close to each other', () => {
@@ -15,8 +15,8 @@ describe('snowmen', () => {
     expect(planSnowmen(0, 60000, 5, [])).toEqual(planSnowmen(0, 60000, 5, []));
     const spots = [1, 2, 3, 4, 5].flatMap((s) => planSnowmen(0, 60000, s, []));
     expect(spots.some((s) => s.kind === 'lone')).toBe(true);
-    expect(spots.some((s) => s.kind === 'building')).toBe(true);
-    expect(spots.some((s) => s.kind === 'finished')).toBe(true);
+    expect(spots.some((s) => s.kind === 'family')).toBe(true);
+    expect(spots.every((s) => s.kind === 'lone' || s.kind === 'family')).toBe(true);
     expect(spots.some((s) => s.kids.length === 2)).toBe(true);
     expect(spots.some((s) => s.kids.length === 1 && s.kids[0] === 'daughter')).toBe(true);
     expect(spots.some((s) => s.kids.length === 1 && s.kids[0] === 'son')).toBe(true);
@@ -29,6 +29,11 @@ describe('snowmen', () => {
         expect(isClear(s.x, SNOWMAN_ROOM[s.kind], avoid)).toBe(true);
       }
     }
+  });
+
+  it('take a few taps to knock down', () => {
+    expect(SNOWMAN_HITS).toBeGreaterThanOrEqual(4);
+    expect(SNOWMAN_HITS).toBeLessThanOrEqual(10);
   });
 
   it('a spot needs room on both sides', () => {

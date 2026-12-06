@@ -1,48 +1,150 @@
 import Phaser from 'phaser';
-import { C, mix, shade } from '../config';
-import type { SnowmanHat, SnowmanSpot } from '../core/snowmen';
+import { audio } from '../audio/AudioEngine';
+import { C, shade } from '../config';
+import { SNOWMAN_HITS, type SnowmanHat, type SnowmanSpot } from '../core/snowmen';
 import { SIDEWALK_FEET_Y } from './textures';
+
+type G = Phaser.GameObjects.Graphics;
 
 /** The size of the people on the pavement (the same as at the bus stops). */
 const PAX_SCALE_SNOW = 0.85;
 
-type G = Phaser.GameObjects.Graphics;
+/** What is still standing: a snowman goes through these as it is hit (see `stagesFor`). */
+interface Parts {
+  hat: boolean;
+  /** The scarf and the carrot nose. */
+  trimmings: boolean;
+  head: boolean;
+  arms: boolean;
+  /** 0 = the middle ball is gone, 1 = it has slumped, 2 = whole. */
+  middle: 0 | 1 | 2;
+  /** The bottom ball: whole, or slumped into a mound. */
+  bottom: 'whole' | 'mound';
+}
+
+const WHOLE: Parts = { hat: true, trimmings: true, head: true, arms: true, middle: 2, bottom: 'whole' };
+
+/**
+ * What is left after `hits` taps: 1 knocks the hat off, 2 the scarf and nose, 3 the head, 4 the arms and the
+ * middle ball slumps, `SNOWMAN_HITS` leaves only a heap of snow.
+ */
+export function partsAfter(hits: number): Parts {
+  const n = Math.min(Math.max(hits, 0), SNOWMAN_HITS);
+  return {
+    hat: n < 1,
+    trimmings: n < 2,
+    head: n < 3,
+    arms: n < 4,
+    middle: n < 4 ? 2 : n < SNOWMAN_HITS ? 1 : 0,
+    bottom: n < SNOWMAN_HITS ? 'whole' : 'mound',
+  };
+}
+
+const snowOf = (night: boolean): number => (night ? 0xcdd8ee : 0xffffff);
+const shadowOf = (night: boolean): number => (night ? 0x8fa0c4 : 0xd3e0f0);
+
+function ball(g: G, night: boolean, cx: number, cy: number, r: number): void {
+  g.fillStyle(snowOf(night), 1);
+  g.fillCircle(cx, cy, r);
+  g.fillStyle(shadowOf(night), 1); // the shady lower right
+  g.slice(cx, cy, r, 0.15, 1.9, false);
+  g.fillPath();
+  g.fillStyle(snowOf(night), 1);
+  g.fillCircle(cx - r * 0.1, cy - r * 0.12, r * 0.86);
+  g.lineStyle(3, C.ink, 0.85);
+  g.strokeCircle(cx, cy, r);
+}
+
+/** The hat, drawn with its brim at y = 0 (so it can be put on a head or thrown on the ground). */
+function hatShape(g: G, hat: SnowmanHat, color: number): void {
+  g.lineStyle(3, C.ink, 0.85);
+  if (hat === 'bucket') {
+    const pts = [new Phaser.Math.Vector2(-13, 0), new Phaser.Math.Vector2(13, 0), new Phaser.Math.Vector2(10, -18), new Phaser.Math.Vector2(-10, -18)];
+    g.fillStyle(0x9a9fa8, 1);
+    g.fillPoints(pts, true);
+    g.strokePoints(pts, true, true);
+    g.fillStyle(0x6b6e75, 1);
+    g.fillRect(-14, -1, 28, 4);
+  } else if (hat === 'top') {
+    g.fillStyle(0x2d2a32, 1);
+    g.fillRoundedRect(-17, -3, 34, 6, 2);
+    g.fillRoundedRect(-11, -26, 22, 24, 3);
+    g.fillStyle(color, 1);
+    g.fillRect(-11, -10, 22, 5);
+  } else {
+    g.fillStyle(color, 1);
+    g.slice(0, 2, 15, Math.PI, 2 * Math.PI, false);
+    g.fillPath();
+    g.beginPath();
+    g.arc(0, 2, 15, Math.PI, 2 * Math.PI, false);
+    g.strokePath();
+    g.fillStyle(shade(color, -0.2), 1);
+    g.fillRoundedRect(-16, -2, 32, 7, 3);
+    g.fillStyle(0xffffff, 1);
+    g.fillCircle(0, -16, 5);
+    g.strokeCircle(0, -16, 5);
+  }
+}
+
+function scarfShape(g: G, color: number): void {
+  g.fillStyle(color, 1);
+  g.lineStyle(3, C.ink, 0.85);
+  g.fillRoundedRect(-18, -4, 36, 9, 4);
+  g.strokeRoundedRect(-18, -4, 36, 9, 4);
+  g.fillRoundedRect(8, 3, 9, 20, 3);
+  g.strokeRoundedRect(8, 3, 9, 20, 3);
+  g.fillStyle(shade(color, 0.35), 1);
+  g.fillRect(9, 13, 7, 3);
+}
+
+function noseShape(g: G): void {
+  g.fillStyle(0xff8c1a, 1);
+  g.lineStyle(2, C.ink, 0.8);
+  g.fillTriangle(0, -3, 0, 2, 17, 0);
+  g.strokeTriangle(0, -3, 0, 2, 17, 0);
+}
 
 /**
  * A snowman drawn from three snowballs (feet at y = 0, x = 0 the middle): coal eyes and smile, a carrot nose,
- * stick arms, buttons, a scarf and a hat (a bucket, a top hat or a knitted hat). `balls`: how many balls are
- * stacked (a half-built one has two and no face yet).
+ * stick arms, buttons, a scarf and a hat. `parts` says what is still there (see `partsAfter`).
  */
-export function drawSnowman(g: G, night: boolean, hat: SnowmanHat, color: number, balls: 2 | 3 = 3): void {
-  const snow = night ? 0xcdd8ee : 0xffffff;
-  const shadow = night ? 0x8fa0c4 : 0xd3e0f0;
-  const ball = (cx: number, cy: number, r: number): void => {
-    g.fillStyle(snow, 1);
-    g.fillCircle(cx, cy, r);
-    g.fillStyle(shadow, 1); // the shady lower right
-    g.slice(cx, cy, r, 0.15, 1.9, false);
-    g.fillPath();
-    g.fillStyle(snow, 1);
-    g.fillCircle(cx - r * 0.1, cy - r * 0.12, r * 0.86);
-    g.lineStyle(3, C.ink, 0.85);
-    g.strokeCircle(cx, cy, r);
-  };
-  // a patch of trampled snow under it
+export function drawSnowman(g: G, night: boolean, hat: SnowmanHat, color: number, parts: Parts = WHOLE): void {
+  const shadow = shadowOf(night);
   g.fillStyle(shadow, 0.6);
-  g.fillEllipse(0, 2, 92, 14);
-  ball(0, -30, 32);
-  ball(0, -66, 24);
-  // stick arms from the middle ball
-  g.lineStyle(4, 0x6b4a33, 1);
-  g.lineBetween(-20, -70, -50, -88);
-  g.lineBetween(-38, -81, -46, -70);
-  g.lineBetween(20, -70, 48, -92);
-  g.lineBetween(36, -83, 46, -96);
-  g.fillStyle(0x2d2a32, 1);
-  for (const by of [-74, -63, -52]) g.fillCircle(0, by, 3);
-  if (balls === 2) return;
-  ball(0, -96, 17);
-  // face: two coal eyes, a carrot nose pointing right, a smile of coal
+  g.fillEllipse(0, 2, parts.bottom === 'mound' ? 110 : 92, 14); // a patch of trampled snow
+  if (parts.bottom === 'mound') {
+    // all that is left: a heap of snow lumps, a carrot and two sticks lying on it
+    for (const [dx, dy, r] of [[-22, -8, 14], [8, -10, 17], [30, -5, 11], [-6, -20, 11], [14, -26, 8]] as const) ball(g, night, dx, dy, r);
+    g.lineStyle(4, 0x6b4a33, 1);
+    g.lineBetween(-44, -4, -26, -18);
+    g.lineBetween(26, -22, 46, -10);
+    g.fillStyle(0x2d2a32, 1);
+    for (const [dx, dy] of [[-12, -4], [2, -2], [20, -5]] as const) g.fillCircle(dx, dy, 3);
+    g.save();
+    g.translateCanvas(34, -7);
+    noseShape(g);
+    g.restore();
+    return;
+  }
+  ball(g, night, 0, -30, 32);
+  if (parts.middle === 1) {
+    // the middle ball has slumped into a lumpy mound on the bottom one
+    ball(g, night, -6, -58, 22);
+    ball(g, night, 12, -54, 14);
+  } else if (parts.middle === 2) {
+    ball(g, night, 0, -66, 24);
+    g.fillStyle(0x2d2a32, 1);
+    for (const by of [-74, -63, -52]) g.fillCircle(0, by, 3);
+  }
+  if (parts.arms && parts.middle === 2) {
+    g.lineStyle(4, 0x6b4a33, 1);
+    g.lineBetween(-20, -70, -50, -88);
+    g.lineBetween(-38, -81, -46, -70);
+    g.lineBetween(20, -70, 48, -92);
+    g.lineBetween(36, -83, 46, -96);
+  }
+  if (!parts.head || parts.middle !== 2) return;
+  ball(g, night, 0, -96, 17);
   g.fillStyle(0x2d2a32, 1);
   g.fillCircle(-6, -100, 2.6);
   g.fillCircle(6, -100, 2.6);
@@ -50,111 +152,138 @@ export function drawSnowman(g: G, night: boolean, hat: SnowmanHat, color: number
     const a = 0.5 + (i / 4) * 2.1;
     g.fillCircle(Math.cos(a) * 9, -92 + Math.sin(a) * 6, 1.7);
   }
-  g.fillStyle(0xff8c1a, 1);
-  g.lineStyle(2, C.ink, 0.8);
-  g.fillTriangle(0, -97, 0, -92, 17, -94);
-  g.strokeTriangle(0, -97, 0, -92, 17, -94);
-  // the scarf: a band at the neck and two tails
-  g.fillStyle(color, 1);
-  g.lineStyle(3, C.ink, 0.85);
-  g.fillRoundedRect(-18, -83, 36, 9, 4);
-  g.strokeRoundedRect(-18, -83, 36, 9, 4);
-  g.fillRoundedRect(8, -76, 9, 20, 3);
-  g.strokeRoundedRect(8, -76, 9, 20, 3);
-  g.fillStyle(shade(color, 0.35), 1);
-  g.fillRect(9, -66, 7, 3);
-  // the hat
-  if (hat === 'bucket') {
-    g.fillStyle(0x9a9fa8, 1);
-    g.fillPoints([new Phaser.Math.Vector2(-13, -110), new Phaser.Math.Vector2(13, -110), new Phaser.Math.Vector2(10, -128), new Phaser.Math.Vector2(-10, -128)], true);
-    g.strokePoints([new Phaser.Math.Vector2(-13, -110), new Phaser.Math.Vector2(13, -110), new Phaser.Math.Vector2(10, -128), new Phaser.Math.Vector2(-10, -128)], true, true);
-    g.fillStyle(0x6b6e75, 1);
-    g.fillRect(-14, -111, 28, 4);
-  } else if (hat === 'top') {
-    g.fillStyle(0x2d2a32, 1);
-    g.fillRoundedRect(-17, -113, 34, 6, 2);
-    g.fillRoundedRect(-11, -136, 22, 24, 3);
-    g.fillStyle(color, 1);
-    g.fillRect(-11, -120, 22, 5);
-  } else {
-    g.fillStyle(color, 1);
-    g.slice(0, -108, 15, Math.PI, 2 * Math.PI, false);
-    g.fillPath();
-    g.beginPath();
-    g.arc(0, -108, 15, Math.PI, 2 * Math.PI, false);
-    g.strokePath();
-    g.fillStyle(shade(color, -0.2), 1);
-    g.fillRoundedRect(-16, -112, 32, 7, 3);
-    g.fillStyle(0xffffff, 1);
-    g.fillCircle(0, -126, 5);
-    g.strokeCircle(0, -126, 5);
+  // the carrot nose and the scarf, then the hat on top of the head
+  if (parts.trimmings) {
+    g.save();
+    g.translateCanvas(0, -95);
+    noseShape(g);
+    g.restore();
+    g.save();
+    g.translateCanvas(0, -79);
+    scarfShape(g, color);
+    g.restore();
+  }
+  if (parts.hat) {
+    g.save();
+    g.translateCanvas(0, -108);
+    hatShape(g, hat, color);
+    g.restore();
+  }
+}
+
+/** A bit of snowman (a hat, the head, an arm…) thrown off by a hit: it flies, falls, lies there a moment and fades. */
+function fling(scene: Phaser.Scene, g: G, dx: number, rise: number, fall: number, turns: number): void {
+  const x0 = g.x;
+  const y0 = g.y;
+  scene.tweens.add({ targets: g, x: x0 + dx, rotation: turns * Math.PI, duration: 700, ease: 'Sine.easeOut' });
+  scene.tweens.add({ targets: g, y: y0 - rise, duration: 260, ease: 'Quad.easeOut', yoyo: false, onComplete: () => {
+    scene.tweens.add({ targets: g, y: y0 + fall, duration: 440, ease: 'Bounce.easeOut', onComplete: () => {
+      scene.tweens.add({ targets: g, alpha: 0, delay: 900, duration: 500, onComplete: () => g.destroy() });
+    } });
+  } });
+}
+
+/** A puff of snow flying off where something was hit. */
+function puff(scene: Phaser.Scene, x: number, y: number, night: boolean, count = 9): void {
+  for (let i = 0; i < count; i++) {
+    const d = scene.add.graphics({ x, y }).setDepth(30);
+    d.fillStyle(i % 3 === 0 ? shadowOf(night) : snowOf(night), 1);
+    d.fillCircle(0, 0, 3 + (i % 3) * 1.5);
+    const a = -Math.PI * (0.1 + 0.8 * (i / count)) + (Math.random() - 0.5) * 0.3;
+    const r = 28 + Math.random() * 36;
+    scene.tweens.add({ targets: d, x: x + Math.cos(a) * r, y: y + Math.sin(a) * r + 24, alpha: 0, scale: 0.4, duration: 520, ease: 'Quad.easeOut', onComplete: () => d.destroy() });
   }
 }
 
 /**
- * One place with a snowman, built in the world at `spot.x` just by the near pavement: a lone snowman, a family
- * building one (dad lifts the head up, the son rolls a snowball, the daughter pats the snow), or a family
- * admiring a finished one (they hop for joy).
+ * One place with a snowman, built in the world at `spot.x` just by the near pavement: a lone snowman, or a snowman
+ * with a family beside it (dad and his son and / or daughter, who hop for joy). The snowman is finished.
+ * **Tap it**: hat, scarf and nose, head, arms fly off one after another and after `SNOWMAN_HITS` taps only a heap of
+ * snow is left (the family flinches and then stands still).
  */
 export function createSnowmanSpot(scene: Phaser.Scene, spot: SnowmanSpot, night: boolean): void {
   const y = SIDEWALK_FEET_Y - 8;
   const dir = spot.flip ? -1 : 1;
-  const sg = scene.add.graphics({ x: spot.x, y }).setDepth(19.6);
-  drawSnowman(sg, night, spot.hat, spot.color, spot.kind === 'building' ? 2 : 3);
-  if (spot.kind === 'lone') {
-    // a tiny sway so it is not dead still
-    scene.tweens.add({ targets: sg, scaleX: { from: 1, to: 1.015 }, yoyo: true, repeat: -1, duration: 2400, ease: 'Sine.easeInOut' });
-    return;
-  }
-
-  const person = (variant: number, px: number, scale = PAX_SCALE_SNOW): Phaser.GameObjects.Image => {
-    const img = scene.add
-      .image(spot.x + dir * px, SIDEWALK_FEET_Y - 4, `pax${variant}`)
-      .setOrigin(0.5, 1)
-      .setScale(scale)
-      .setDepth(20.1)
-      .setFlipX(dir < 0);
-    return img;
+  const body = scene.add.graphics({ x: spot.x, y }).setDepth(19.6);
+  const redraw = (hits: number): void => {
+    body.clear();
+    drawSnowman(body, night, spot.hat, spot.color, partsAfter(hits));
   };
-  const dad = person(spot.dad, 78);
-  const kidVariant = (k: 'son' | 'daughter'): number => (k === 'son' ? 5 : 2);
+  redraw(0);
+  let hits = 0;
 
-  if (spot.kind === 'building') {
-    // dad lifts the head up towards the snowman; the head is a snowball that rises and falls a little
-    const head = scene.add.graphics({ x: spot.x + dir * 52, y: y - 78 }).setDepth(20.3);
-    head.fillStyle(night ? 0xcdd8ee : 0xffffff, 1);
-    head.fillCircle(0, 0, 17);
-    head.lineStyle(3, C.ink, 0.85);
-    head.strokeCircle(0, 0, 17);
-    // from dad's hands, up and over to the top of the two balls, and back for the next try
-    scene.tweens.add({ targets: head, x: spot.x, y: y - 111, yoyo: true, repeat: -1, duration: 1700, ease: 'Sine.easeInOut', hold: 500, repeatDelay: 300 });
-    scene.tweens.add({ targets: dad, angle: { from: -2, to: 2 }, yoyo: true, repeat: -1, duration: 750, ease: 'Sine.easeInOut' });
-    scene.tweens.add({ targets: dad, scaleY: PAX_SCALE_SNOW * 1.02, yoyo: true, repeat: -1, duration: 750 });
+  const folk: Phaser.GameObjects.Image[] = [];
+  if (spot.kind === 'lone') {
+    scene.tweens.add({ targets: body, scaleX: { from: 1, to: 1.015 }, yoyo: true, repeat: -1, duration: 2400, ease: 'Sine.easeInOut' });
   } else {
+    const person = (variant: number, px: number): Phaser.GameObjects.Image =>
+      scene.add
+        .image(spot.x + dir * px, SIDEWALK_FEET_Y - 4, `pax${variant}`)
+        .setOrigin(0.5, 1)
+        .setScale(PAX_SCALE_SNOW)
+        .setDepth(20.1)
+        .setFlipX(dir < 0);
+    const dad = person(spot.dad, 78);
+    folk.push(dad);
     scene.tweens.add({ targets: dad, y: dad.y - 6, yoyo: true, repeat: -1, duration: 700, ease: 'Sine.easeOut', delay: 400 });
+    spot.kids.forEach((kid, i) => {
+      const img = person(kid === 'son' ? 5 : 2, -70 - i * 52);
+      folk.push(img);
+      scene.tweens.add({ targets: img, y: img.y - 14, yoyo: true, repeat: -1, duration: 380 + i * 90, ease: 'Sine.easeOut', delay: i * 230 });
+    });
   }
 
-  spot.kids.forEach((kid, i) => {
-    const px = -70 - i * 52;
-    const img = person(kidVariant(kid), px);
-    if (spot.kind === 'building' && kid === 'son') {
-      // the son pushes a growing snowball back and forth along the pavement
-      const ballG = scene.add.graphics({ x: spot.x + dir * (px - 40), y: SIDEWALK_FEET_Y - 4 }).setDepth(20.2);
-      ballG.fillStyle(night ? 0xcdd8ee : 0xffffff, 1);
-      ballG.fillCircle(0, -14, 14);
-      ballG.lineStyle(3, C.ink, 0.85);
-      ballG.strokeCircle(0, -14, 14);
-      ballG.fillStyle(mix(0xcdd8ee, 0x8fa0c4, 0.5), 1);
-      ballG.fillCircle(4, -10, 5);
-      scene.tweens.add({ targets: ballG, x: spot.x + dir * (px - 62), yoyo: true, repeat: -1, duration: 1700, ease: 'Sine.easeInOut' });
-      scene.tweens.add({ targets: img, x: img.x - dir * 22, yoyo: true, repeat: -1, duration: 1700, ease: 'Sine.easeInOut' });
-      scene.tweens.add({ targets: img, angle: { from: dir * 6, to: dir * 12 }, yoyo: true, repeat: -1, duration: 420 });
-    } else if (spot.kind === 'building') {
-      // the daughter pats the snow on the snowman's body
-      scene.tweens.add({ targets: img, x: img.x + dir * 8, angle: { from: 0, to: dir * 5 }, yoyo: true, repeat: -1, duration: 500, ease: 'Sine.easeInOut' });
+  // tap it to knock it down, bit by bit
+  const zone = scene.add.zone(spot.x, y - 56, 96, 128).setInteractive({ useHandCursor: true }).setDepth(19.8);
+  zone.on('pointerdown', () => {
+    if (hits >= SNOWMAN_HITS) return;
+    hits++;
+    audio.crunch();
+    const before = partsAfter(hits - 1);
+    const after = partsAfter(hits);
+    puff(scene, spot.x, y - (hits >= 3 ? 50 : 96), night, hits === SNOWMAN_HITS ? 16 : 9);
+    scene.cameras.main.shake(70, 0.002);
+    // the whole snowman shudders
+    scene.tweens.add({ targets: body, angle: { from: -4, to: 0 }, duration: 160, ease: 'Back.easeOut' });
+    const side = hits % 2 ? 1 : -1;
+    // (what flies off is drawn again as a piece of its own, at the place where it sat)
+    const piece = (py: number, draw: (g: G) => void): G => {
+      const pg = scene.add.graphics({ x: spot.x, y: y - py }).setDepth(19.9);
+      draw(pg);
+      return pg;
+    };
+    if (before.hat && !after.hat) fling(scene, piece(108, (pg) => hatShape(pg, spot.hat, spot.color)), side * 70, 40, 106, side * 2);
+    if (before.trimmings && !after.trimmings) {
+      fling(scene, piece(79, (pg) => scarfShape(pg, spot.color)), -side * 54, 20, 80, -side);
+      fling(scene, piece(95, (pg) => noseShape(pg)), side * 40, 30, 94, side * 3);
+    }
+    if (before.head && !after.head) {
+      // the head tumbles off and breaks up on the ground
+      const head = scene.add.graphics({ x: spot.x, y: y - 96 }).setDepth(19.9);
+      ball(head, night, 0, 0, 17);
+      fling(scene, head, side * 64, 30, 96 - 17, side * 2);
+      scene.time.delayedCall(700, () => puff(scene, spot.x + side * 64, y - 20, night, 8));
+    }
+    if (before.arms && !after.arms) {
+      for (const sgn of [-1, 1]) {
+        const arm = scene.add.graphics({ x: spot.x + sgn * 34, y: y - 82 }).setDepth(19.9);
+        arm.lineStyle(4, 0x6b4a33, 1);
+        arm.lineBetween(0, 0, sgn * 28, -14);
+        arm.lineBetween(sgn * 14, -7, sgn * 22, 6);
+        fling(scene, arm, sgn * 44, 24, 84, sgn * 2);
+      }
+    }
+    redraw(hits);
+    if (hits >= SNOWMAN_HITS) {
+      audio.pop();
+      // the family flinch and then just stand there
+      folk.forEach((f, i) => {
+        scene.tweens.killTweensOf(f);
+        scene.tweens.add({ targets: f, y: SIDEWALK_FEET_Y - 4 - 12, yoyo: true, duration: 140, delay: i * 80, onComplete: () => f.setY(SIDEWALK_FEET_Y - 4) });
+      });
+      zone.disableInteractive();
     } else {
-      // the kids hop for joy round the finished snowman, one after the other
-      scene.tweens.add({ targets: img, y: img.y - 14, yoyo: true, repeat: -1, duration: 380 + i * 90, ease: 'Sine.easeOut', delay: i * 230 });
+      folk.forEach((f) => scene.tweens.add({ targets: f, scaleY: PAX_SCALE_SNOW * 1.05, yoyo: true, duration: 90 }));
     }
   });
 }

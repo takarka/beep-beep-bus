@@ -251,7 +251,7 @@ export class DriveScene extends Phaser.Scene {
 
   init(data: { level?: number }): void {
     const n = Math.max(1, data.level ?? 1);
-    this.plan = planJunction(n);
+    this.plan = getSettings().junction ? planJunction(n) : null;
     this.junction = null;
     this.barObjs = [];
     this.sidewalkBlocks = [];
