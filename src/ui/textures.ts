@@ -4,6 +4,7 @@ import { mulberry32, pick, randInt } from '../core/rng';
 import { envKey, paletteFor, type Env, type Palette } from '../core/world';
 import { LANE_Y } from '../traffic/lanes';
 import { CITY_H, SKYLINE_H, makeCity, makeSkyline } from './cityscape';
+import { drawPavement } from './pavement';
 
 /**
  * All scenery is generated once at boot into textures, then used as
@@ -180,10 +181,7 @@ const street: Gen = (scene, env, p, key) => {
       g.fillCircle(fx, 3.5, env.city === 'shymkent' ? 3.4 : 2.6);
     }
   }
-  g.fillStyle(p.sidewalk, 1);
-  g.fillRect(0, 8, W, 34);
-  g.fillStyle(p.sidewalkJoint, 1);
-  for (let x = 0; x < W; x += 64) g.fillRect(x, 8, 3, 34);
+  drawPavement(g, env, p, 8, 34, false, rng);
   g.fillStyle(p.curb, 1);
   g.fillRect(0, 42, W, 8);
   // road
@@ -217,22 +215,7 @@ const street: Gen = (scene, env, p, key) => {
   g.fillRect(0, 180, W, 12);
   g.fillStyle(shade(p.curb, 0.3), 1);
   g.fillRect(0, 180, W, 3);
-  g.fillStyle(p.sidewalk, 1);
-  g.fillRect(0, 192, W, 88);
-  g.fillStyle(p.sidewalkJoint, 1);
-  for (let x = 0; x < W; x += 64) g.fillRect(x, 192, 3, 88);
-  g.fillRect(0, 236, W, 2);
-  if (env.season === 'autumn') {
-    for (let i = 0; i < 14; i++) {
-      g.fillStyle(pick(rng, p.foliage), 1);
-      g.fillEllipse(10 + rng() * (W - 20), 196 + rng() * 76, 12, 6);
-    }
-  }
-  if (env.season === 'winter') {
-    g.fillStyle(night ? 0x9aa6c4 : 0xffffff, 1);
-    for (const [mx, mw] of [[70, 110], [200, 80], [330, 120], [450, 70]] as const) g.fillEllipse(mx, 194, mw, 22);
-    g.fillRect(0, 176, W, 5);
-  }
+  drawPavement(g, env, p, 192, 88, true, rng);
   g.generateTexture(key, W, 280);
   g.destroy();
 };
