@@ -45,6 +45,8 @@ import { Crossing, depthForY } from '../traffic/Crossing';
 import { createLaneMotion, startLaneChange, stepLaneChange, type LaneIndex, type LaneMotion } from '../traffic/lanes';
 import { precipKind, resolveEnv } from '../core/world';
 import { exhaustLook } from '../core/exhaust';
+import { SNOWMAN_ROOM, planSnowmen } from '../core/snowmen';
+import { createSnowmanSpot } from '../ui/snowmen';
 import { Button, HoldButton, floatText, label } from '../ui/widgets';
 import { addAudioToggles } from './MenuScene';
 
@@ -938,6 +940,31 @@ export class DriveScene extends Phaser.Scene {
     this.showBanner(t(`zone_${br.zone}` as TextKey), br.zone === 'park' ? 0x2e8b57 : 0x2b6cb0, 2000, (g) => drawPlaceIcon(g, br.places[0], 0, 0, 26));
   }
 
+  /** Winter: snowmen (lone, or a family building one) stand along the pavement, away from stops, stations, depots and bridges. */
+  private addSnowmen(part: RoutePart, night: boolean, busLen: number): void {
+    const avoid: Array<[number, number]> = [];
+    for (const item of part.items) {
+      if (item.kind === 'stop') avoid.push([item.zoneEnd - busLen - 60, item.zoneEnd + 200]);
+      else avoid.push([item.lineX - 80, item.lineX + 80]);
+    }
+    for (const x of part.stations) avoid.push([x - 320, x + 160]);
+    for (const x of part.depots) avoid.push([x - 400, x + 120]);
+    for (const b of part.bridges) avoid.push([b.x0 - 300, b.x1 + 300]);
+    for (const x of part.crosswalks) avoid.push([x - 200, x + 200]);
+    for (const x of part.stopSigns) avoid.push([x - 200, x + 200]);
+    if (this.plan) avoid.push([this.plan.junctionX - 1700, this.plan.junctionX + 900]);
+    const xs = [...part.items.map((i) => (i.kind === 'stop' ? i.zoneEnd : i.lineX)), ...part.stations, ...part.depots];
+    if (xs.length === 0) return;
+    const from = Math.min(...xs) - 1600;
+    const to = Number.isFinite(this.level.finishX) ? Math.min(this.level.finishX, Math.max(...xs) + 1600) : Math.max(...xs) + 1600;
+    const spots = planSnowmen(Math.max(1500, from), to, this.level.level * 131 + Math.round(from), avoid);
+    for (const spot of spots) {
+      createSnowmanSpot(this, spot, night);
+      const room = SNOWMAN_ROOM[spot.kind];
+      this.sidewalkBlocks.push({ x0: spot.x - room, x1: spot.x + room });
+    }
+  }
+
   /** Makes everything of one stretch of road: lights, stops, bumps, crossings, signs, stations, depots, bridges. */
   private addRouteObjects(part: RoutePart, env: Env, markLast: boolean): void {
     const night = env.time === 'night';
@@ -958,6 +985,7 @@ export class DriveScene extends Phaser.Scene {
     for (const item of part.items) if (item.kind === 'stop') this.sidewalkBlocks.push({ x0: item.zoneEnd - len - 20, x1: item.zoneEnd + 100 });
     for (const x of part.stations) this.sidewalkBlocks.push({ x0: x - 270, x1: x - 60 });
     for (const x of part.depots) this.sidewalkBlocks.push({ x0: x - 350, x1: x });
+    if (env.season === 'winter') this.addSnowmen(part, env.time === 'night', len);
   }
 
   private createHud(): void {
