@@ -283,6 +283,16 @@ export const Icons = {
     g.fillTriangle(-s * 0.4, -s * 0.2, -s * 0.18, -s * 0.44, -s * 0.12, -s * 0.2);
     g.fillTriangle(s * 0.4, -s * 0.2, s * 0.18, -s * 0.44, s * 0.12, -s * 0.2);
   },
+  /** A snowflake: "snowballs". */
+  snow(g: G, s: number, color: number = C.cream) {
+    g.lineStyle(s * 0.1, color, 1);
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI;
+      g.lineBetween(-Math.cos(a) * s * 0.4, -Math.sin(a) * s * 0.4, Math.cos(a) * s * 0.4, Math.sin(a) * s * 0.4);
+    }
+    g.fillStyle(color, 1);
+    g.fillCircle(0, 0, s * 0.1);
+  },
   /** A tyre with a hub: "change the wheels". */
   tyre(g: G, s: number, color: number = C.cream) {
     g.lineStyle(s * 0.16, color, 1);

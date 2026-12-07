@@ -15,6 +15,8 @@ export interface Settings {
   damage: boolean;
   /** Junctions with a choice of two streets (temporarily off by default). */
   junction: boolean;
+  /** In winter a tap on the screen throws a snowball from the bus. */
+  snowballs: boolean;
   /** Other vehicles on the road (cars, buses, police…). Off = only our bus. */
   traffic: boolean;
   /** Season / day-night / weather chosen on the weather screen (or "auto"). */
@@ -36,6 +38,7 @@ function load(): Settings {
     damage: raw?.damage ?? false,
     traffic: raw?.traffic ?? true,
     junction: raw?.junction ?? false,
+    snowballs: raw?.snowballs ?? true,
     world: raw?.world ? sanitizeWorld(raw.world) : { ...DEFAULT_WORLD },
   };
 }

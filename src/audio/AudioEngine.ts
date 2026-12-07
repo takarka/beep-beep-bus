@@ -468,6 +468,19 @@ class AudioEngine {
     this.tone({ freq: 160, dur: 0.1, type: 'sine', vol: 0.12, slideTo: 70 });
   }
 
+  /** A snowball leaves the bus: a short soft whoosh. */
+  throwSnow(): void {
+    if (!this.live()) return;
+    this.noise(0.12, 0.08, 1200, 0, 3200);
+  }
+
+  /** A snowball lands on something: a soft muffled thud. */
+  thud(): void {
+    if (!this.live()) return;
+    this.noise(0.1, 0.16, 900, 0, 300);
+    this.tone({ freq: 130, dur: 0.09, type: 'sine', vol: 0.14, slideTo: 60 });
+  }
+
   /** One clank of a tool: a part is being hit. */
   clank(): void {
     if (!this.live()) return;

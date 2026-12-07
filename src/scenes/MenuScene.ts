@@ -187,6 +187,19 @@ export class MenuScene extends Phaser.Scene {
     });
     label(this, 118, 556, t('turnsOpt'), { size: 28, color: C.ink, stroke: C.cream, strokeThickness: 5 }).setOrigin(0, 0.5);
 
+    // Snowballs on / off: in winter a tap throws a snowball from the bus.
+    const snow: Button = new Button(this, 400, 556, {
+      r: 36,
+      color: getSettings().snowballs ? C.green : ASSIST_OFF,
+      icon: (g, s) => Icons.snow(g, s),
+      onClick: () => {
+        const on = !getSettings().snowballs;
+        updateSettings({ snowballs: on });
+        snow.setColor(on ? C.green : ASSIST_OFF);
+      },
+    });
+    label(this, 448, 556, t('snowOpt'), { size: 28, color: C.ink, stroke: C.cream, strokeThickness: 5 }).setOrigin(0, 0.5);
+
     // Traffic on / off: with it off the road is empty, only our bus.
     const cars: Button = new Button(this, 760, 650, {
       r: 36,

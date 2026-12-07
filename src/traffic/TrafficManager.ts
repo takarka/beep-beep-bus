@@ -109,6 +109,11 @@ export class TrafficManager {
     return vehicle;
   }
 
+  /** Where each vehicle is: the picture, its centre x and its length (what a snowball can hit). */
+  bodies(): Array<{ view: Phaser.GameObjects.Container; len: number }> {
+    return this.vehicles.map((v) => ({ view: v.view, len: v.len }));
+  }
+
   update(dt: number, scrollX: number, signals: readonly SignalState[]): void {
     const lights = signals.map((s) => ({ stopX: s.lineX + ONCOMING_STOP_OFFSET, state: s.state }));
 

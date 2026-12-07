@@ -46,7 +46,8 @@ import { createLaneMotion, startLaneChange, stepLaneChange, type LaneIndex, type
 import { precipKind, resolveEnv } from '../core/world';
 import { exhaustLook } from '../core/exhaust';
 import { SNOWMAN_ROOM, planSnowmen } from '../core/snowmen';
-import { createSnowmanSpot } from '../ui/snowmen';
+import { Snowballs, type SnowTarget } from '../ui/snowballs';
+import { createSnowmanSpot, type SnowmanHandle } from '../ui/snowmen';
 import { Button, HoldButton, floatText, label } from '../ui/widgets';
 import { addAudioToggles } from './MenuScene';
 
@@ -172,6 +173,9 @@ export class DriveScene extends Phaser.Scene {
   private traffic!: TrafficManager;
   private lane!: LaneTraffic;
   private walkers!: Walkers;
+  /** Winter: the snowmen along the road, and the snowballs thrown by tapping the screen. */
+  private snowmen: SnowmanHandle[] = [];
+  private snowballs: Snowballs | null = null;
   /** 100 = like new. Crashes and hard bumps wear the bus out. */
   private health = MAX_HEALTH;
   private hpC!: Phaser.GameObjects.Container;
@@ -354,6 +358,8 @@ export class DriveScene extends Phaser.Scene {
     this.walkers.prewarm(Phaser.Math.Clamp(START_X - this.camLead, 0, this.level.length - GAME_W));
     this.bus.setPassengers(0);
     this.bridgeViews = [];
+    this.snowmen = [];
+    this.snowballs = null;
 
     this.addRouteObjects(this.level, env, !this.plan);
     if (this.plan) this.createJunction(this.plan.junctionX);
@@ -363,6 +369,7 @@ export class DriveScene extends Phaser.Scene {
     this.createNitroGauge();
     if (this.fuelActive) this.createFuelGauge();
     this.createControls();
+    if (env.season === 'winter' && getSettings().snowballs) this.setupSnowballs(env.time === 'night');
 
     audio.setMusicTheme(themeForCity(env.city), { night: env.time === 'night' });
     audio.setMusicIntensity(0.2);
@@ -959,7 +966,7 @@ export class DriveScene extends Phaser.Scene {
     const to = Number.isFinite(this.level.finishX) ? Math.min(this.level.finishX, Math.max(...xs) + 1600) : Math.max(...xs) + 1600;
     const spots = planSnowmen(Math.max(1500, from), to, this.level.level * 131 + Math.round(from), avoid);
     for (const spot of spots) {
-      createSnowmanSpot(this, spot, night);
+      this.snowmen.push(createSnowmanSpot(this, spot, night));
       const room = SNOWMAN_ROOM[spot.kind];
       this.sidewalkBlocks.push({ x0: spot.x - room, x1: spot.x + room });
     }
@@ -1033,6 +1040,53 @@ export class DriveScene extends Phaser.Scene {
       drawPlaceIcon(g, place, ix, 17, 12);
       const txt = label(this, ix + 22, 18, String(count), { size: 17, color: C.ink, strokeThickness: 0 });
       this.destHud.add([g, txt]);
+    });
+  }
+
+  /** The box of the bus in the world (the pictures are Graphics, which have no bounds). */
+  private busRect(): Phaser.Geom.Rectangle {
+    const L = this.bus.layout;
+    const s = this.bus.scaleX;
+    return new Phaser.Geom.Rectangle(this.bus.x + L.backX * s, this.bus.y + L.top * s, (L.frontX - L.backX) * s, (L.bottom - L.top) * s);
+  }
+
+  /** Winter: a tap on a free spot of the screen throws a snowball from the bus roof to it (taps on buttons do not). */
+  private setupSnowballs(night: boolean): void {
+    const rectOf = (img: Phaser.GameObjects.Image): Phaser.Geom.Rectangle => new Phaser.Geom.Rectangle(img.x - img.displayWidth / 2, img.y - img.displayHeight, img.displayWidth, img.displayHeight);
+    const followOf = (o: Phaser.GameObjects.Image | Phaser.GameObjects.Container) => () => (o.active ? { x: o.x, y: o.y, depth: o.depth } : null);
+    this.snowballs = new Snowballs(
+      this,
+      night,
+      () => {
+        const b = this.busRect();
+        return { x: b.centerX, y: b.top + 20 };
+      },
+      () => {
+        const cam = this.cameras.main;
+        const onScreen = (r: Phaser.Geom.Rectangle): boolean => r.right > cam.scrollX - 100 && r.x < cam.scrollX + GAME_W + 100;
+        const list: SnowTarget[] = [];
+        for (const sm of this.snowmen) list.push({ kind: 'snowman', rect: sm.rect, hit: sm.hit });
+        for (const img of this.walkers.images()) {
+          const rect = rectOf(img);
+          if (onScreen(rect)) list.push({ kind: 'person', rect, hit: () => this.walkers.startle(img), follow: followOf(img) });
+        }
+        for (const { view, len } of [...this.traffic.bodies(), ...this.lane.bodies()]) {
+          // (the pictures are made of Graphics, which have no bounds: the box is worked out from the length)
+          const h = len * 0.4;
+          const rect = new Phaser.Geom.Rectangle(view.x - len / 2, view.y - h, len, h);
+          if (onScreen(rect)) list.push({ kind: 'vehicle', rect, hit: () => undefined, follow: followOf(view) });
+        }
+        list.push({ kind: 'bus', rect: this.busRect(), hit: () => undefined, follow: followOf(this.bus) });
+        return list;
+      },
+    );
+    this.input.on('pointerdown', (p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
+      if (over.length === 0 && !this.time.paused) this.snowballs?.throwAt(p.worldX, p.worldY);
+    });
+    this.events.once('shutdown', () => {
+      this.input.off('pointerdown');
+      this.snowballs?.destroy();
+      this.snowballs = null;
     });
   }
 
@@ -2299,6 +2353,7 @@ export class DriveScene extends Phaser.Scene {
     for (const bv of this.bridgeViews) bv.update(dt);
     this.traffic.update(dt, cam.scrollX, states);
     this.walkers.update(dt, cam.scrollX);
+    this.snowballs?.update(dt);
 
     this.progressBus.x = Phaser.Math.Clamp(this.toBar(this.bus.x), 370, 860);
 

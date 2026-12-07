@@ -186,6 +186,19 @@ export class Walkers {
     }
   }
 
+  /** The pictures of the people on the screen (what a snowball can hit). */
+  images(): Phaser.GameObjects.Image[] {
+    return this.walkers.map((w) => w.img);
+  }
+
+  /** A snowball hit this person: they jump, stop and look at what happened. */
+  startle(img: Phaser.GameObjects.Image): void {
+    const w = this.walkers.find((o) => o.img === img);
+    if (!w) return;
+    w.hop = 0.7;
+    w.pause = Math.max(w.pause, 1.6);
+  }
+
   private destroy(w: Walker): void {
     w.img.destroy();
     w.dog?.destroy();

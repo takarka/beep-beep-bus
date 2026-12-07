@@ -238,6 +238,11 @@ export class LaneTraffic {
     return vehicle;
   }
 
+  /** Where each vehicle is: the picture, its centre x and its length (what a snowball can hit). */
+  bodies(): Array<{ view: Phaser.GameObjects.Container; len: number }> {
+    return this.vehicles.map((v) => ({ view: v.view, len: v.len }));
+  }
+
   update(dt: number, scrollX: number, signals: readonly SignalState[], player: PlayerBody | null): LaneResult {
     // Mirrored coordinates (x → -x) let the oncoming-lane driver maths work for traffic going right.
     const lights = signals.map((s) => ({ stopX: -(s.lineX + SIGNALS_STOP_FROM), state: s.state }));

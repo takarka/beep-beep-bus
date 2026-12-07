@@ -184,7 +184,7 @@ function fling(scene: Phaser.Scene, g: G, dx: number, rise: number, fall: number
 }
 
 /** A puff of snow flying off where something was hit. */
-function puff(scene: Phaser.Scene, x: number, y: number, night: boolean, count = 9): void {
+export function puff(scene: Phaser.Scene, x: number, y: number, night: boolean, count = 9): void {
   for (let i = 0; i < count; i++) {
     const d = scene.add.graphics({ x, y }).setDepth(30);
     d.fillStyle(i % 3 === 0 ? shadowOf(night) : snowOf(night), 1);
@@ -195,13 +195,20 @@ function puff(scene: Phaser.Scene, x: number, y: number, night: boolean, count =
   }
 }
 
+/** What a snowball needs of a snowman: where it is, and what happens when it is hit. */
+export interface SnowmanHandle {
+  rect: Phaser.Geom.Rectangle;
+  /** One hit: knocks a part off, or (once it is a heap) builds it up a step. */
+  hit: () => void;
+}
+
 /**
  * One place with a snowman, built in the world at `spot.x` just by the near pavement: a lone snowman, or a snowman
  * with a family beside it (dad and his son and / or daughter, who hop for joy). The snowman is finished.
- * **Tap it**: hat, scarf and nose, head, arms fly off one after another and after `SNOWMAN_HITS` taps only a heap of
+ * **Hit it with a snowball** (a tap on the screen throws one, see `ui/snowballs.ts`): hat, scarf and nose, head, arms fly off one after another and after `SNOWMAN_HITS` taps only a heap of
  * snow is left (the family flinches and then stands still).
  */
-export function createSnowmanSpot(scene: Phaser.Scene, spot: SnowmanSpot, night: boolean): void {
+export function createSnowmanSpot(scene: Phaser.Scene, spot: SnowmanSpot, night: boolean): SnowmanHandle {
   const y = SIDEWALK_FEET_Y - 8;
   const dir = spot.flip ? -1 : 1;
   const body = scene.add.graphics({ x: spot.x, y }).setDepth(19.6);
@@ -238,7 +245,6 @@ export function createSnowmanSpot(scene: Phaser.Scene, spot: SnowmanSpot, night:
   }
 
   // tap it to knock it down, bit by bit
-  const zone = scene.add.zone(spot.x, y - 56, 96, 128).setInteractive({ useHandCursor: true }).setDepth(19.8);
   /** Tapping a heap builds the snowman up again, one part per tap, in the opposite order. */
   const rebuild = (): void => {
     hits--;
@@ -256,7 +262,7 @@ export function createSnowmanSpot(scene: Phaser.Scene, spot: SnowmanSpot, night:
       hops.forEach((h) => scene.time.delayedCall(450, h));
     }
   };
-  zone.on('pointerdown', () => {
+  const hit = (): void => {
     if (building) return rebuild();
     hits++;
     audio.crunch();
@@ -306,5 +312,6 @@ export function createSnowmanSpot(scene: Phaser.Scene, spot: SnowmanSpot, night:
     } else {
       folk.forEach((f) => scene.tweens.add({ targets: f, scaleY: PAX_SCALE_SNOW * 1.05, yoyo: true, duration: 90 }));
     }
-  });
+  };
+  return { rect: new Phaser.Geom.Rectangle(spot.x - 48, y - 120, 96, 128), hit };
 }
