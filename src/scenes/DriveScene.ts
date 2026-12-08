@@ -84,9 +84,8 @@ interface StopRt {
 interface LightRt {
   data: LightData;
   model: TrafficLightModel;
-  /** The far post (behind the traffic) and the near post (in front of it). */
+  /** The signal post on the far pavement. */
   lamps: G;
-  lampsNear: G;
   night: boolean;
   forced: boolean;
   rewarded: boolean;
@@ -439,15 +438,12 @@ export class DriveScene extends Phaser.Scene {
     const x = data.lineX;
     this.drawZebra(x);
 
-    // two posts, so that both sides of the road have a signal: one on our (near) pavement just before the zebra,
-    // standing in front of the traffic (buses and cars drive behind it), and a smaller one on the far pavement
+    // one post on the far pavement, past the zebra
     const lamps = this.add.graphics().setDepth(-2);
-    const lampsNear = this.add.graphics().setDepth(19.4);
     const rt: LightRt = {
       data,
       model: new TrafficLightModel(mulberry32(data.seed), data.initial),
       lamps,
-      lampsNear,
       night,
       forced: false,
       rewarded: false,
@@ -523,7 +519,6 @@ export class DriveScene extends Phaser.Scene {
   private drawLamps(rt: LightRt): void {
     const x = rt.data.lineX;
     drawSignalPost(rt.lamps, x + 200, STREET_Y + 44, 120, 1.5, rt.model.state, rt.night);
-    drawSignalPost(rt.lampsNear, x + 10, SIDEWALK_FEET_Y - 6, 215, 2.4, rt.model.state, rt.night);
   }
 
   /** A yellow-and-black speed bump across the road, with a warning sign before it. */
