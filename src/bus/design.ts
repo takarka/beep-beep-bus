@@ -1,5 +1,5 @@
 export const BODY_TYPES = ['city', 'bendy', 'van', 'double', 'gazelle'] as const;
-export const DOOR_COUNTS = [1, 2, 3] as const;
+export const DOOR_COUNTS = [1, 2, 3, 4] as const;
 export const WHEEL_TYPES = ['classic', 'sport', 'big', 'retro'] as const;
 export const LIGHT_TYPES = ['round', 'square', 'eyes', 'star'] as const;
 export const DECOR_TYPES = ['none', 'stripe', 'dots', 'stars'] as const;
@@ -42,6 +42,16 @@ export const DEFAULT_DESIGN: Readonly<BusDesign> = {
   number: '7',
 };
 
+/** The articulated bus is the only one long enough for four doors (two in each section); the others have at most three. */
+export function doorOptions(body: BodyType): readonly DoorCount[] {
+  return body === 'bendy' ? DOOR_COUNTS : DOOR_COUNTS.filter((n) => n <= 3);
+}
+
+/** The door count made to fit the body (a 4-door setting on a shorter body becomes 3). */
+export function fitDoors(body: BodyType, doors: DoorCount): DoorCount {
+  return doorOptions(body).includes(doors) ? doors : 3;
+}
+
 function oneOf<T>(list: readonly T[], v: unknown, fallback: T): T {
   return list.includes(v as T) ? (v as T) : fallback;
 }
@@ -58,10 +68,11 @@ export function sanitizeDesign(raw: unknown): BusDesign {
     typeof r.color === 'number' && Number.isInteger(r.color) && r.color >= 0 && r.color <= 0xffffff
       ? r.color
       : DEFAULT_DESIGN.color;
+  const body = oneOf(BODY_TYPES, r.body === 'long' ? 'bendy' : r.body === 'school' ? 'double' : r.body, DEFAULT_DESIGN.body);
   return {
     // Older saves: the plain "long" bus became the articulated one, and the school bus became the double-decker.
-    body: oneOf(BODY_TYPES, r.body === 'long' ? 'bendy' : r.body === 'school' ? 'double' : r.body, DEFAULT_DESIGN.body),
-    doors: oneOf(DOOR_COUNTS, r.doors, DEFAULT_DESIGN.doors),
+    body,
+    doors: fitDoors(body, oneOf(DOOR_COUNTS, r.doors, DEFAULT_DESIGN.doors)),
     wheels: oneOf(WHEEL_TYPES, r.wheels, DEFAULT_DESIGN.wheels),
     color,
     lights: oneOf(LIGHT_TYPES, r.lights, DEFAULT_DESIGN.lights),

@@ -6,7 +6,8 @@ import {
   BUS_COLORS,
   DECOR_TYPES,
   DEFAULT_DESIGN,
-  DOOR_COUNTS,
+  doorOptions,
+  fitDoors,
   LIGHT_TYPES,
   MAX_NUMBER_DIGITS,
   WHEEL_TYPES,
@@ -251,7 +252,7 @@ export class FactoryScene extends Phaser.Scene {
         });
         break;
       case 'doors':
-        this.cards(DOOR_COUNTS, (v) => d.doors === v, (v) => this.set({ doors: v }), (c, v) => this.miniBus(c, { ...d, doors: v }));
+        this.cards(doorOptions(d.body), (v) => d.doors === v, (v) => this.set({ doors: v }), (c, v) => this.miniBus(c, { ...d, doors: v }));
         break;
       case 'wheels':
         this.cards(WHEEL_TYPES, (v) => d.wheels === v, (v) => this.set({ wheels: v }), (c, v) => {
@@ -353,7 +354,8 @@ export class FactoryScene extends Phaser.Scene {
   }
 
   private set(patch: Partial<BusDesign>): void {
-    this.design = { ...this.design, ...patch };
+    const next = { ...this.design, ...patch };
+    this.design = { ...next, doors: fitDoors(next.body, next.doors) };
     saveDesign(this.design, this.slot);
     this.bus.setDesign(this.design);
     audio.select();

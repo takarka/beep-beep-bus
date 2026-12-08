@@ -3,7 +3,8 @@ import { DICTS, LANGS, detectLang } from '../src/i18n';
 import {
   BODY_TYPES,
   DEFAULT_DESIGN,
-  DOOR_COUNTS,
+  doorOptions,
+  fitDoors,
   WHEEL_TYPES,
   normalizeNumber,
   sanitizeDesign,
@@ -58,11 +59,28 @@ describe('design', () => {
   });
 });
 
+describe('door counts', () => {
+  it('only the articulated bus may have four doors', () => {
+    expect(doorOptions('bendy')).toEqual([1, 2, 3, 4]);
+    expect(doorOptions('city')).toEqual([1, 2, 3]);
+    expect(fitDoors('city', 4)).toBe(3);
+    expect(fitDoors('bendy', 4)).toBe(4);
+    expect(sanitizeDesign({ body: 'bendy', doors: 4 }).doors).toBe(4);
+    expect(sanitizeDesign({ body: 'van', doors: 4 }).doors).toBe(3);
+  });
+  it('the articulated bus has two doors in each section with four', () => {
+    const L = computeLayout({ body: 'bendy', doors: 4, wheels: 'classic' });
+    const j = L.joint!;
+    expect(L.doors.filter((d) => d.x < j.x0)).toHaveLength(2);
+    expect(L.doors.filter((d) => d.x > j.x1)).toHaveLength(2);
+  });
+});
+
 describe('bus layout', () => {
   const overlap = (a0: number, a1: number, b0: number, b1: number) => a0 < b1 && b0 < a1;
 
   for (const body of BODY_TYPES)
-    for (const doors of DOOR_COUNTS)
+    for (const doors of doorOptions(body))
       for (const wheels of WHEEL_TYPES) {
         it(`${body} / ${doors} doors / ${wheels} wheels fits together`, () => {
           const L = computeLayout({ body, doors, wheels });

@@ -107,8 +107,13 @@ export function computeLayout(d: Pick<BusDesign, 'body' | 'doors' | 'wheels'>): 
   const doors: Rect[] = [];
   if (joint) {
     // Rear section, then front section (between the middle and front axles).
-    if (d.doors >= 2) doors.push(slot(rearWheelEdge + GAP, joint.x0 - GAP));
-    if (d.doors === 3) doors.push(slot(wheelXs[1]! + r + 4, frontWheel - r - 4));
+    // (four doors: two in each section)
+    if (d.doors === 4) {
+      const a = rearWheelEdge + GAP;
+      const b = joint.x0 - GAP;
+      doors.push(slot(a, (a + b) / 2), slot((a + b) / 2, b));
+    } else if (d.doors >= 2) doors.push(slot(rearWheelEdge + GAP, joint.x0 - GAP));
+    if (d.doors >= 3) doors.push(slot(wheelXs[1]! + r + 4, frontWheel - r - 4));
   } else if (gaz) {
     // The Gazelle (after a side photo of the real one): the cab door for the driver and his mate, and behind it
     // ONE wide passenger door that slides back along the body. The number of doors chosen in the factory does not matter.
