@@ -11,29 +11,28 @@ const OFF = 0x4a4452;
 const COLORS: Record<LightState, number> = { red: C.red, yellow: C.yellow, green: C.green };
 const ORDER: readonly LightState[] = ['red', 'yellow', 'green'];
 
-/** Height of the pole under the head of a signal drawn at scale 1. */
-export const POLE_H = 262;
 const HEAD_H = 84;
 
 /**
  * One traffic-light post as seen from the side of the road: a thin pole with the car head and the pedestrian head on it.
  * Real heads are turned a little towards the street, so that the drivers coming from the left and the people waiting
  * to cross can both see them: here the head is drawn at an angle (its face looks left and towards us, with the dark
- * side showing on the right), and the pedestrian head is turned towards us. `k` is the size (the far post is smaller),
- * (x, base) is where the pole stands, `state` is the car light.
+ * side showing on the right), and the pedestrian head is turned towards us. `k` is the size of the heads (the far post
+ * is smaller), (x, base) is where the pole stands and `poleH` how tall it is (the head sits on top of it), `state` is the car light.
  */
-export function drawSignalPost(g: G, x: number, base: number, k: number, state: LightState, night: boolean): void {
+export function drawSignalPost(g: G, x: number, base: number, poleH: number, k: number, state: LightState, night: boolean): void {
   g.clear();
-  const top = base - POLE_H * k;
-  const lineW = Math.max(2, 3 * k);
+  const top = base - poleH;
+  const lineW = Math.max(2, 2 * k);
+  const pk = Math.min(k, 1.3); // the pole does not grow as much as the heads
 
   // the pole, with a foot
   g.fillStyle(METAL, 1);
   g.lineStyle(lineW, C.ink, 1);
-  g.fillRect(x - 3.5 * k, top, 7 * k, base - top);
-  g.strokeRect(x - 3.5 * k, top, 7 * k, base - top);
-  g.fillRect(x - 7 * k, base - 8 * k, 14 * k, 8 * k);
-  g.strokeRect(x - 7 * k, base - 8 * k, 14 * k, 8 * k);
+  g.fillRect(x - 3.5 * pk, top, 7 * pk, base - top);
+  g.strokeRect(x - 3.5 * pk, top, 7 * pk, base - top);
+  g.fillRect(x - 7 * pk, base - 8 * pk, 14 * pk, 8 * pk);
+  g.strokeRect(x - 7 * pk, base - 8 * pk, 14 * pk, 8 * pk);
 
   // the car head: front face (looks left and towards us) and the dark side on the right
   const hTop = top - HEAD_H * k;
@@ -75,10 +74,10 @@ export function drawSignalPost(g: G, x: number, base: number, k: number, state: 
   const walk = state === 'red';
   const pw = 22 * k;
   const ph = 28 * k;
-  const px = x + 4 * k - pw / 2 + 12 * k;
-  const py = top + 40 * k;
+  const px = x + 16 * k - pw / 2;
+  const py = top + 6 * k;
   g.fillStyle(METAL, 1);
-  g.fillRect(x, py + ph * 0.45, 12 * k, 4 * k); // the arm that holds it
+  g.fillRect(x, py + ph * 0.4, 12 * k, 4 * k); // the arm that holds it
   g.fillStyle(HOUSING, 1);
   g.lineStyle(lineW, C.ink, 1);
   g.fillRoundedRect(px, py, pw, ph, 4 * k);

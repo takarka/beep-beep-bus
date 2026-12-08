@@ -522,8 +522,8 @@ export class DriveScene extends Phaser.Scene {
 
   private drawLamps(rt: LightRt): void {
     const x = rt.data.lineX;
-    drawSignalPost(rt.lamps, x + 200, STREET_Y + 44, 0.62, rt.model.state, rt.night);
-    drawSignalPost(rt.lampsNear, x + 10, SIDEWALK_FEET_Y - 6, 0.95, rt.model.state, rt.night);
+    drawSignalPost(rt.lamps, x + 200, STREET_Y + 44, 120, 1.5, rt.model.state, rt.night);
+    drawSignalPost(rt.lampsNear, x + 10, SIDEWALK_FEET_Y - 6, 215, 2.4, rt.model.state, rt.night);
   }
 
   /** A yellow-and-black speed bump across the road, with a warning sign before it. */
