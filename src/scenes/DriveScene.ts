@@ -46,6 +46,7 @@ import { createLaneMotion, startLaneChange, stepLaneChange, type LaneIndex, type
 import { precipKind, resolveEnv } from '../core/world';
 import { exhaustLook } from '../core/exhaust';
 import { SNOWMAN_ROOM, planSnowmen } from '../core/snowmen';
+import { drawSignalPost } from '../ui/trafficLight';
 import { Snowballs, type SnowTarget } from '../ui/snowballs';
 import { createSnowmanSpot, type SnowmanHandle } from '../ui/snowmen';
 import { Button, HoldButton, floatText, label } from '../ui/widgets';
@@ -83,7 +84,10 @@ interface StopRt {
 interface LightRt {
   data: LightData;
   model: TrafficLightModel;
+  /** The far post (behind the traffic) and the near post (in front of it). */
   lamps: G;
+  lampsNear: G;
+  night: boolean;
   forced: boolean;
   rewarded: boolean;
   hintFor: LightState | null;
@@ -431,27 +435,20 @@ export class DriveScene extends Phaser.Scene {
     }
   }
 
-  private createLight(data: LightData): void {
+  private createLight(data: LightData, night: boolean): void {
     const x = data.lineX;
     this.drawZebra(x);
 
-    // pole + head on the far sidewalk
-    const px = x + 200;
-    const pole = this.add.graphics().setDepth(-3);
-    pole.fillStyle(0x4a4650, 1);
-    pole.lineStyle(4, C.ink, 1);
-    pole.fillRect(px - 7, 300, 14, STREET_Y + 44 - 300);
-    pole.strokeRect(px - 7, 300, 14, STREET_Y + 44 - 300);
-    pole.fillStyle(0x3b3640, 1);
-    pole.fillRoundedRect(px - 40, 120, 80, 196, 18);
-    pole.lineStyle(5, C.ink, 1);
-    pole.strokeRoundedRect(px - 40, 120, 80, 196, 18);
-
-    const lamps = this.add.graphics({ x: px, y: 0 }).setDepth(-2);
+    // two posts, so that both sides of the road have a signal: one on our (near) pavement just before the zebra,
+    // standing in front of the traffic (buses and cars drive behind it), and a smaller one on the far pavement
+    const lamps = this.add.graphics().setDepth(-2);
+    const lampsNear = this.add.graphics().setDepth(19.4);
     const rt: LightRt = {
       data,
       model: new TrafficLightModel(mulberry32(data.seed), data.initial),
       lamps,
+      lampsNear,
+      night,
       forced: false,
       rewarded: false,
       hintFor: null,
@@ -524,26 +521,9 @@ export class DriveScene extends Phaser.Scene {
   }
 
   private drawLamps(rt: LightRt): void {
-    const g = rt.lamps;
-    g.clear();
-    const order: LightState[] = ['red', 'yellow', 'green'];
-    const colors: Record<LightState, number> = { red: C.red, yellow: C.yellow, green: C.green };
-    order.forEach((s, i) => {
-      const y = 158 + i * 60;
-      const on = rt.model.state === s;
-      if (on) {
-        g.fillStyle(colors[s], 0.3);
-        g.fillCircle(0, y, 40);
-      }
-      g.fillStyle(on ? colors[s] : 0x5a5462, 1);
-      g.fillCircle(0, y, 23);
-      g.lineStyle(4, C.ink, 1);
-      g.strokeCircle(0, y, 23);
-      if (on) {
-        g.fillStyle(0xffffff, 0.6);
-        g.fillCircle(-7, y - 7, 6);
-      }
-    });
+    const x = rt.data.lineX;
+    drawSignalPost(rt.lamps, x + 200, STREET_Y + 44, 0.62, rt.model.state, rt.night);
+    drawSignalPost(rt.lampsNear, x + 10, SIDEWALK_FEET_Y - 6, 0.95, rt.model.state, rt.night);
   }
 
   /** A yellow-and-black speed bump across the road, with a warning sign before it. */
@@ -978,7 +958,7 @@ export class DriveScene extends Phaser.Scene {
     const total = part.items.filter((i) => i.kind === 'stop').length;
     let idx = 0;
     for (const item of part.items) {
-      if (item.kind === 'light') this.createLight(item);
+      if (item.kind === 'light') this.createLight(item, night);
       else this.createStop(item, markLast && ++idx === total, night);
     }
     part.bumps.forEach((bx) => this.createBump(bx));
