@@ -111,7 +111,8 @@ export function computeLayout(d: Pick<BusDesign, 'body' | 'doors' | 'wheels'>): 
     if (d.doors === 4) {
       const a = rearWheelEdge + GAP;
       const b = joint.x0 - GAP;
-      doors.push(slot(a, (a + b) / 2), slot((a + b) / 2, b));
+      // one right behind the rear wheel, the other at the accordion
+      doors.push({ x: a, y: doorTop, w: doorW, h: doorH }, { x: b - doorW, y: doorTop, w: doorW, h: doorH });
     } else if (d.doors >= 2) doors.push(slot(rearWheelEdge + GAP, joint.x0 - GAP));
     if (d.doors >= 3) doors.push(slot(wheelXs[1]! + r + 4, frontWheel - r - 4));
   } else if (gaz) {
