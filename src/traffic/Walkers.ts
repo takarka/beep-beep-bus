@@ -192,11 +192,11 @@ export class Walkers {
   }
 
   /** A snowball hit this person: they jump, stop and look at what happened. */
-  startle(img: Phaser.GameObjects.Image): void {
+  startle(img: Phaser.GameObjects.Image, secs = 1.6): void {
     const w = this.walkers.find((o) => o.img === img);
     if (!w) return;
     w.hop = 0.7;
-    w.pause = Math.max(w.pause, 1.6);
+    w.pause = Math.max(w.pause, secs);
   }
 
   private destroy(w: Walker): void {

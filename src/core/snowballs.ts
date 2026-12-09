@@ -51,3 +51,70 @@ export function pickHit<T extends { kind: SnowTargetKind; rect: Rect }>(targets:
   }
   return null;
 }
+
+// ---------------------------------------------------------------- the people throw back
+
+/** After this many snowballs on people (3 to 5, drawn each time) somebody throws a few back at the player. */
+export const REVENGE = { min: 3, max: 5, volleyMin: 3, volleyMax: 4, forgetAfter: 30, splatLife: 7 } as const;
+
+/**
+ * Counts the snowballs that landed on people. When it has been enough (3–5, a new number is drawn every time)
+ * `hit` says true: that person gets annoyed and throws snowballs back at the screen. Hits more than 30 s apart are forgotten.
+ */
+export class Annoyance {
+  private n = 0;
+  private need: number;
+  private last = -1e9;
+
+  constructor(private readonly rng: () => number) {
+    this.need = this.draw();
+  }
+
+  private draw(): number {
+    return REVENGE.min + Math.floor(this.rng() * (REVENGE.max - REVENGE.min + 1));
+  }
+
+  /** A snowball hit a person at time `now` (seconds). */
+  hit(now: number): boolean {
+    if (now - this.last > REVENGE.forgetAfter) this.n = 0;
+    this.last = now;
+    this.n++;
+    if (this.n < this.need) return false;
+    this.n = 0;
+    this.need = this.draw();
+    return true;
+  }
+}
+
+/** How many snowballs come back in one volley. */
+export function volleySize(rng: () => number): number {
+  return REVENGE.volleyMin + Math.floor(rng() * (REVENGE.volleyMax - REVENGE.volleyMin + 1));
+}
+
+export interface ScreenSpot {
+  x: number;
+  y: number;
+  r: number;
+}
+
+/** Where `n` snowballs land on the screen: spread out, away from the edges. */
+export function screenSpots(rng: () => number, n: number, w = 1280, h = 720): ScreenSpot[] {
+  const spots: ScreenSpot[] = [];
+  for (let i = 0; i < n; i++) {
+    let spot: ScreenSpot = { x: 0, y: 0, r: 0 };
+    for (let tries = 0; tries < 12; tries++) {
+      spot = { x: 170 + rng() * (w - 340), y: 170 + rng() * (h - 330), r: 36 + rng() * 28 };
+      if (spots.every((o) => Math.hypot(o.x - spot.x, o.y - spot.y) > 120)) break;
+    }
+    spots.push(spot);
+  }
+  return spots;
+}
+
+/** A patch of snow on the screen melting: it stays whole for a while, then fades and sags. `t` is 0..1 of its life. */
+export function melt(t: number): { alpha: number; sag: number } {
+  const k = Math.min(1, Math.max(0, t));
+  if (k < 0.3) return { alpha: 1, sag: 0 };
+  const m = (k - 0.3) / 0.7;
+  return { alpha: 1 - m * m, sag: m };
+}

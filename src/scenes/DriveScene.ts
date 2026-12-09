@@ -47,7 +47,8 @@ import { precipKind, resolveEnv } from '../core/world';
 import { exhaustLook } from '../core/exhaust';
 import { SNOWMAN_ROOM, planSnowmen } from '../core/snowmen';
 import { drawSignalPost } from '../ui/trafficLight';
-import { Snowballs, type SnowTarget } from '../ui/snowballs';
+import { Annoyance } from '../core/snowballs';
+import { ScreenSnow, Snowballs, type SnowTarget } from '../ui/snowballs';
 import { createSnowmanSpot, type SnowmanHandle } from '../ui/snowmen';
 import { Button, HoldButton, floatText, label } from '../ui/widgets';
 import { addAudioToggles } from './MenuScene';
@@ -179,6 +180,7 @@ export class DriveScene extends Phaser.Scene {
   /** Winter: the snowmen along the road, and the snowballs thrown by tapping the screen. */
   private snowmen: SnowmanHandle[] = [];
   private snowballs: Snowballs | null = null;
+  private screenSnow: ScreenSnow | null = null;
   /** 100 = like new. Crashes and hard bumps wear the bus out. */
   private health = MAX_HEALTH;
   private hpC!: Phaser.GameObjects.Container;
@@ -363,6 +365,7 @@ export class DriveScene extends Phaser.Scene {
     this.bridgeViews = [];
     this.snowmen = [];
     this.snowballs = null;
+    this.screenSnow = null;
 
     this.addRouteObjects(this.level, env, !this.plan);
     if (this.plan) this.createJunction(this.plan.junctionX);
@@ -1027,6 +1030,19 @@ export class DriveScene extends Phaser.Scene {
 
   /** Winter: a tap on a free spot of the screen throws a snowball from the bus roof to it (taps on buttons do not). */
   private setupSnowballs(night: boolean): void {
+    // a person who gets hit too often (3 to 5 times) throws snowballs back at the player: they stick to the screen and melt
+    const annoyance = new Annoyance(Math.random);
+    this.screenSnow = new ScreenSnow(this, night);
+    const throwBack = (img: Phaser.GameObjects.Image): void => {
+      const cam = this.cameras.main;
+      this.walkers.startle(img, 3.2);
+      floatText(this, img.x, img.y - img.displayHeight - 10, '!', C.red, 44);
+      this.time.delayedCall(450, () => {
+        if (!img.active) return;
+        const x = Phaser.Math.Clamp(img.x - cam.scrollX, 40, GAME_W - 40);
+        this.screenSnow?.volley(x, img.y - img.displayHeight * 0.6, () => img.active);
+      });
+    };
     const rectOf = (img: Phaser.GameObjects.Image): Phaser.Geom.Rectangle => new Phaser.Geom.Rectangle(img.x - img.displayWidth / 2, img.y - img.displayHeight, img.displayWidth, img.displayHeight);
     const followOf = (o: Phaser.GameObjects.Image | Phaser.GameObjects.Container) => () => (o.active ? { x: o.x, y: o.y, depth: o.depth } : null);
     this.snowballs = new Snowballs(
@@ -1043,7 +1059,12 @@ export class DriveScene extends Phaser.Scene {
         for (const sm of this.snowmen) list.push({ kind: 'snowman', rect: sm.rect, hit: sm.hit });
         for (const img of this.walkers.images()) {
           const rect = rectOf(img);
-          if (onScreen(rect)) list.push({ kind: 'person', rect, hit: () => this.walkers.startle(img), follow: followOf(img) });
+          if (onScreen(rect)) list.push({ kind: 'person', rect, hit: () => {
+              this.walkers.startle(img);
+              if (annoyance.hit(this.time.now / 1000)) throwBack(img);
+            },
+            follow: followOf(img),
+          });
         }
         for (const { view, len } of [...this.traffic.bodies(), ...this.lane.bodies()]) {
           // (the pictures are made of Graphics, which have no bounds: the box is worked out from the length)
@@ -1062,6 +1083,8 @@ export class DriveScene extends Phaser.Scene {
       this.input.off('pointerdown');
       this.snowballs?.destroy();
       this.snowballs = null;
+      this.screenSnow?.destroy();
+      this.screenSnow = null;
     });
   }
 

@@ -44,3 +44,46 @@ describe('what a snowball hits', () => {
     expect(pickHit([], 0, 0)).toBeNull();
   });
 });
+
+import { Annoyance, REVENGE, melt, screenSpots, volleySize } from '../src/core/snowballs';
+
+const seq = (...v: number[]) => { let i = 0; return () => v[i++ % v.length]!; };
+
+describe('the people throw back', () => {
+  it('gets annoyed after 3 to 5 hits', () => {
+    for (let s = 0; s < 20; s++) {
+      let seed = s + 1;
+      const rng = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+      const a = new Annoyance(rng);
+      let n = 0;
+      let now = 0;
+      while (!a.hit(now++)) n++;
+      expect(n + 1).toBeGreaterThanOrEqual(REVENGE.min);
+      expect(n + 1).toBeLessThanOrEqual(REVENGE.max);
+    }
+  });
+  it('forgets hits that were long ago', () => {
+    const a = new Annoyance(seq(0)); // always needs 3
+    expect(a.hit(0)).toBe(false);
+    expect(a.hit(1)).toBe(false);
+    expect(a.hit(100)).toBe(false); // the first two are forgotten
+    expect(a.hit(101)).toBe(false);
+    expect(a.hit(102)).toBe(true);
+  });
+  it('a volley is 3 or 4 balls, spread over the screen', () => {
+    expect(volleySize(seq(0))).toBe(3);
+    expect(volleySize(seq(0.99))).toBe(4);
+    const spots = screenSpots(Math.random, 4);
+    expect(spots).toHaveLength(4);
+    for (const s of spots) {
+      expect(s.x).toBeGreaterThan(100);
+      expect(s.x).toBeLessThan(1180);
+    }
+  });
+  it('melts: whole at first, gone at the end', () => {
+    expect(melt(0)).toEqual({ alpha: 1, sag: 0 });
+    expect(melt(1).alpha).toBe(0);
+    expect(melt(0.65).alpha).toBeLessThan(1);
+    expect(melt(0.65).alpha).toBeGreaterThan(0);
+  });
+});
