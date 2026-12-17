@@ -227,6 +227,8 @@ export class DriveScene extends Phaser.Scene {
   private streaks: Phaser.GameObjects.Particles.ParticleEmitter | null = null;
   /** Speed bumps the bus has already driven over. */
   private bumpsDone = new Set<number>();
+  /** World x of the sewer covers in the road: each wheel that rolls over one clanks. */
+  private manholeXs: number[] = [];
   private childrenDone = new Set<number>();
   private childrenHinted = new Set<number>();
   /** Seconds the bus is still shaken after hitting somebody (no gas). */
@@ -282,6 +284,7 @@ export class DriveScene extends Phaser.Scene {
     this.stun = 0;
     this.crashCooldown = 0;
     this.bumpsDone = new Set<number>();
+    this.manholeXs = [];
     this.childrenDone = new Set<number>();
     this.childrenHinted = new Set<number>();
     const status = loadBusStatus();
@@ -548,6 +551,7 @@ export class DriveScene extends Phaser.Scene {
 
   /** A round cast-iron sewer cover seen at an angle: rim, grid of ridges and a glint. */
   private drawManhole(x: number, y: number, night: boolean): void {
+    this.manholeXs.push(x);
     const g = this.add.graphics().setDepth(-4);
     const w = 78;
     const h = 24;
@@ -1393,6 +1397,18 @@ export class DriveScene extends Phaser.Scene {
       },
     });
     this.time.delayedCall(3100, () => flash.destroy());
+  }
+
+  /** Every wheel of the bus that rolls over a sewer cover clanks, louder the faster we go. */
+  private checkManholes(prevX: number): void {
+    if (this.v < 20) return;
+    const power = Math.min(1, this.v / this.level.maxSpeed);
+    for (const wx of this.bus.layout.wheelXs) {
+      const off = wx * this.bus.scaleX;
+      for (const mx of this.manholeXs) {
+        if (prevX + off < mx && this.bus.x + off >= mx) audio.manhole(power);
+      }
+    }
   }
 
   /** The front wheels of the bus reach a speed bump: shake, slow down, and judge the speed. */
@@ -2387,6 +2403,7 @@ export class DriveScene extends Phaser.Scene {
     this.nitroEffects();
     this.exhaustEffects(gas);
     this.checkBumps(prevX);
+    this.checkManholes(prevX);
     this.wearEffects(dt);
     this.useFuel(dt, gas && this.phase === 'driving', this.boosting);
 

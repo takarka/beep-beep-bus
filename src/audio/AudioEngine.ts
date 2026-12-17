@@ -511,6 +511,14 @@ class AudioEngine {
     this.noise(0.1 + 0.1 * power, 0.1 + 0.28 * power, 500, 0.08, 150);
   }
 
+  /** A wheel rolls over a loose sewer cover: a short metallic clank. `power` 0..1 is how fast we go. */
+  manhole(power: number): void {
+    if (!this.live()) return;
+    this.tone({ freq: 210, dur: 0.09, type: 'square', vol: 0.05 + 0.07 * power, slideTo: 150, filterHz: 900 });
+    this.tone({ freq: 640, dur: 0.07, type: 'triangle', vol: 0.03 + 0.05 * power, at: 0.02, slideTo: 420 });
+    this.noise(0.05, 0.04 + 0.08 * power, 1400, 0, 400);
+  }
+
   crash(): void {
     if (!this.live()) return;
     this.noise(0.45, 0.55, 1800, 0, 250);
