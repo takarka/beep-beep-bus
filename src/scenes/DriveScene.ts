@@ -524,6 +524,58 @@ export class DriveScene extends Phaser.Scene {
     drawSignalPost(rt.lamps, x + 200, STREET_Y + 44, 120, 1.5, rt.model.state, rt.night);
   }
 
+  /** A few sewer covers in the road, in the gaps away from stops, lights, bumps, crossings, stations and bridges. Pure decoration. */
+  private addManholes(part: RoutePart, night: boolean): void {
+    const avoid: Array<[number, number]> = [];
+    for (const item of part.items) {
+      if (item.kind === 'stop') avoid.push([item.zoneEnd - 400, item.zoneEnd + 150]);
+      else avoid.push([item.lineX - 150, item.lineX + 450]);
+    }
+    for (const x of [...part.stations, ...part.depots, ...part.bumps, ...part.crosswalks, ...part.stopSigns, ...part.parked, ...part.children]) avoid.push([x - 350, x + 350]);
+    for (const b of part.bridges) avoid.push([b.x0 - 300, b.x1 + 300]);
+    if (this.plan) avoid.push([this.plan.junctionX - 600, this.plan.junctionX + 900]);
+    const xs = [...part.items.map((i) => (i.kind === 'stop' ? i.zoneEnd : i.lineX)), ...part.stations, ...part.depots];
+    if (xs.length === 0) return;
+    const from = Math.max(1200, Math.min(...xs) - 1200);
+    const to = (Number.isFinite(this.level.finishX) ? Math.min(this.level.finishX, Math.max(...xs) + 1200) : Math.max(...xs) + 1200) - 300;
+    const rng = mulberry32(this.level.level * 977 + Math.round(from));
+    for (let x = from + rng() * 600; x < to; x += 1500 + rng() * 1300) {
+      if (avoid.some(([a, b]) => x > a && x < b)) continue;
+      // in one of our two lanes (the lower half of the road), where the bus and the cars drive over it
+      this.drawManhole(x, ROAD_TOP + 86 + rng() * 34, night);
+    }
+  }
+
+  /** A round cast-iron sewer cover seen at an angle: rim, grid of ridges and a glint. */
+  private drawManhole(x: number, y: number, night: boolean): void {
+    const g = this.add.graphics().setDepth(-4);
+    const w = 78;
+    const h = 24;
+    const metal = night ? 0x2a2c35 : 0x4a4d57;
+    g.fillStyle(0x000000, 0.28); // the dark gap round the cover
+    g.fillEllipse(x, y + 1, w + 8, h + 5);
+    g.fillStyle(metal, 1);
+    g.fillEllipse(x, y, w, h);
+    g.lineStyle(2, night ? 0x4a4d5a : 0x7a7e8a, 0.9); // the rim
+    g.strokeEllipse(x, y, w - 4, h - 3);
+    // ridges: criss-cross lines clipped to the ellipse by calculating the chord at each offset
+    g.lineStyle(2, 0x000000, 0.4);
+    const a = w / 2 - 6;
+    const b = h / 2 - 3;
+    for (let i = -3; i <= 3; i++) {
+      const dx = (i / 3.4) * a;
+      const dy = b * Math.sqrt(Math.max(0, 1 - (dx / a) ** 2));
+      g.lineBetween(x + dx, y - dy, x + dx, y + dy);
+    }
+    for (let j = -1; j <= 1; j++) {
+      const dy = (j / 1.6) * b;
+      const dx = a * Math.sqrt(Math.max(0, 1 - (dy / b) ** 2));
+      g.lineBetween(x - dx, y + dy, x + dx, y + dy);
+    }
+    g.fillStyle(0xffffff, night ? 0.1 : 0.22); // a glint on the upper left
+    g.fillEllipse(x - w * 0.2, y - h * 0.25, w * 0.22, h * 0.14);
+  }
+
   /** A yellow-and-black speed bump across the road, with a warning sign before it. */
   private createBump(bx: number): void {
     const g = this.add.graphics().setDepth(-4);
@@ -960,6 +1012,7 @@ export class DriveScene extends Phaser.Scene {
       else this.createStop(item, markLast && ++idx === total, night);
     }
     part.bumps.forEach((bx) => this.createBump(bx));
+    this.addManholes(part, env.time === 'night');
     part.crosswalks.forEach((cx) => this.createCrosswalk(cx));
     part.stopSigns.forEach((sx) => this.createStopSign(sx));
     part.children.forEach((cx) => this.createChildrenSign(cx));
