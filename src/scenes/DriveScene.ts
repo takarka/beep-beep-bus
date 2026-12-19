@@ -33,6 +33,7 @@ import { Icons, drawChildrenSign, drawCrosswalkSign, drawMiniLight, drawPlaceIco
 import { GROUND_Y, PASSENGER_VARIANTS, SIDEWALK_FEET_Y, SIT_HIP, STREET_Y, WALK_FRAMES, isKid } from '../ui/textures';
 import { BridgeView } from '../ui/bridge';
 import { createScenery } from '../ui/scenery';
+import { DoorFolk } from '../ui/doorFolk';
 import { cityForLevel, landmarkForLevel } from '../core/campaign';
 import { drawLandmark } from '../ui/landmarks';
 import { drawLandmarkBig } from '../ui/landmarkScenes';
@@ -160,6 +161,8 @@ export class DriveScene extends Phaser.Scene {
   /** Stretches of the near pavement with a bus shelter, pumps or a workshop on them (walkers go round). */
   private sidewalkBlocks: Array<{ x0: number; x1: number }> = [];
   private backdrop!: ReturnType<typeof createScenery>;
+  /** People going in and out of the doors of the buildings behind the street. */
+  private doorFolk!: DoorFolk;
   private bus!: BusView;
   private score!: ScoreKeeper;
   private stops: StopRt[] = [];
@@ -326,6 +329,7 @@ export class DriveScene extends Phaser.Scene {
     this.cameras.main.setBounds(0, 0, this.level.length, GAME_H);
     const env = { ...resolveEnv(this.level.level, getSettings().world), city: cityForLevel(this.level.level) };
     this.backdrop = createScenery(this, env);
+    this.doorFolk = new DoorFolk(this, this.backdrop, { night: env.time === 'night', rainy: env.precip && env.season !== 'winter' });
     this.envNow = env;
 
     const design = loadDesign() ?? { ...DEFAULT_DESIGN };
@@ -2423,6 +2427,7 @@ export class DriveScene extends Phaser.Scene {
     this.leadNow += (targetLead - this.leadNow) * Math.min(1, dt * 2.2);
     cam.scrollX = Phaser.Math.Clamp(this.bus.x - this.leadNow, 0, this.level.length - GAME_W);
     this.backdrop.update(cam.scrollX, dt);
+    this.doorFolk.update(dt);
     for (const bv of this.bridgeViews) bv.update(dt);
     this.traffic.update(dt, cam.scrollX, states);
     this.walkers.update(dt, cam.scrollX);

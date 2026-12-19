@@ -318,6 +318,38 @@ function stepped(c: Ctx, x: number, w: number, bottom: number): void {
   if (rng() < 0.6) roofExtras(c, ux, bottom - h1 - h2 - 8, uw, col);
 }
 
+/** A front door of a building in the near-buildings texture: centre x, width and height (its foot is at `DOOR_FOOT`). */
+export interface CityDoor {
+  x: number;
+  w: number;
+  h: number;
+}
+/** The texture's lowest 10 px are hidden behind the street, so doors stand just above that. */
+export const DOOR_FOOT = CITY_H - 11;
+const DOORS = new Map<string, CityDoor[]>();
+/** Where the doors are in the city texture `key` (none in a park or on an embankment). */
+export const cityDoors = (key: string): readonly CityDoor[] => DOORS.get(key) ?? [];
+
+/** A wooden door with a light frame, a step and a handle. Uses no random numbers, so the buildings stay as they were. */
+function drawDoor(c: Ctx, cx: number): CityDoor {
+  const { g, p, night } = c;
+  const door: CityDoor = { x: cx, w: 26, h: 52 };
+  const x0 = cx - door.w / 2;
+  const top = DOOR_FOOT - door.h;
+  g.fillStyle(night ? 0x8a8fa6 : 0xf4efe6, 1);
+  g.fillRect(x0 - 4, top - 4, door.w + 8, door.h + 4);
+  g.fillStyle(night ? 0x3a2a24 : 0x6b4331, 1);
+  g.fillRect(x0, top, door.w, door.h);
+  g.lineStyle(2, p.ink, 0.7);
+  g.strokeRect(x0 - 4, top - 4, door.w + 8, door.h + 4);
+  g.strokeRect(x0 + 4, top + 5, door.w - 8, door.h * 0.38);
+  g.fillStyle(0xffd23f, 1);
+  g.fillCircle(x0 + door.w - 5, top + door.h * 0.58, 2);
+  g.fillStyle(night ? 0x6a6e80 : 0xcfc8bb, 1);
+  g.fillRect(x0 - 6, DOOR_FOOT, door.w + 12, 3);
+  return door;
+}
+
 const DRAW: Record<Kind, (c: Ctx, x: number, w: number, bottom: number) => void> = { block, tower, house, domed, stepped };
 const WIDTH: Record<Kind, [number, number]> = { block: [130, 210], tower: [130, 190], house: [110, 170], domed: [180, 230], stepped: [130, 200] };
 
@@ -331,6 +363,7 @@ export function makeCity(scene: Phaser.Scene, env: Env, p: Palette, key: string)
   const c: Ctx = { g, rng, p, env, night, snow: night ? 0x9aa6c4 : 0xf4f8fb };
   let x = 0;
   let last: Kind | null = null;
+  const doors: CityDoor[] = [];
   while (x < CITY_W) {
     let kind = pickKind(rng, env.city);
     if (kind === last && kind !== 'block') kind = 'block'; // no two of the same fancy kind in a row
@@ -338,9 +371,11 @@ export function makeCity(scene: Phaser.Scene, env: Env, p: Palette, key: string)
     let w = randInt(rng, lo, hi);
     if (CITY_W - (x + w) < 120) w = CITY_W - x;
     DRAW[kind](c, x, w, CITY_H);
+    doors.push(drawDoor(c, x + w / 2));
     last = kind;
     x += w;
   }
+  DOORS.set(key, doors);
   g.generateTexture(key, CITY_W, CITY_H);
   g.destroy();
 }

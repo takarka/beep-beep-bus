@@ -3,7 +3,7 @@ import { C, GAME_W, luminance, mix, shade } from '../config';
 import { mulberry32, pick, randInt } from '../core/rng';
 import { envKey, paletteFor, type Env, type Palette } from '../core/world';
 import { LANE_Y } from '../traffic/lanes';
-import { CITY_H, SKYLINE_H, makeCity, makeSkyline } from './cityscape';
+import { CITY_H, CITY_W, DOOR_FOOT, SKYLINE_H, cityDoors, makeCity, makeSkyline, type CityDoor } from './cityscape';
 import { drawPavement } from './pavement';
 
 /**
@@ -919,6 +919,8 @@ export class Backdrop {
   private trees: Phaser.GameObjects.TileSprite;
   private street: Phaser.GameObjects.TileSprite | null;
   private drift = 0;
+  private cityKey = '';
+  private cityOff = 0;
 
   private readonly scene: Phaser.Scene;
 
@@ -952,6 +954,7 @@ export class Backdrop {
     this.clouds.setTint(p.cloudTint).setAlpha(p.moonVisible ? 0.75 : 0.95);
     this.hills = scene.add.tileSprite(0, 200, GAME_W, 240, `hills_${k}`).setOrigin(0).setScrollFactor(0).setDepth(-8);
     this.skyline = scene.add.tileSprite(0, STREET_Y - SKYLINE_H, GAME_W, SKYLINE_H, `skyline_${k}`).setOrigin(0).setScrollFactor(0).setDepth(-7.5);
+    this.cityKey = `city_${k}`;
     this.city = scene.add.tileSprite(0, STREET_Y + 10 - CITY_H, GAME_W, CITY_H, `city_${k}`).setOrigin(0).setScrollFactor(0).setDepth(-7);
     this.trees = scene.add.tileSprite(0, STREET_Y + 32 - 230, GAME_W, 230, `trees_${k}`).setOrigin(0).setScrollFactor(0).setDepth(-6);
     this.street =
@@ -966,6 +969,7 @@ export class Backdrop {
     const k = envKey(env);
     this.hills.setTexture(`hills_${k}`);
     this.skyline.setTexture(`skyline_${k}`);
+    this.cityKey = `city_${k}`;
     this.city.setTexture(`city_${k}`);
     this.trees.setTexture(`trees_${k}`);
     this.street?.setTexture(`street_${k}`);
@@ -984,13 +988,29 @@ export class Backdrop {
     scene.tweens.add({ targets: twinkle, alpha: { from: 1, to: 0.25 }, yoyo: true, repeat: -1, duration: 1300, ease: 'Sine.easeInOut' });
   }
 
+  /** Which street's buildings are showing; changes when the street does. */
+  cityId(): string {
+    return this.cityKey;
+  }
+
+  /** The doors of the buildings: `id` is the same for the same door all the time, `x` is where its centre is on the screen now. */
+  doors(): Array<{ id: number; x: number; door: CityDoor }> {
+    return cityDoors(this.cityKey).map((door, id) => ({ id, door, x: (((door.x - this.cityOff) % CITY_W) + CITY_W) % CITY_W }));
+  }
+
+  /** Screen y of the foot of the doors (where people stand in front of them). */
+  doorFootY(): number {
+    return STREET_Y + 10 - CITY_H + DOOR_FOOT;
+  }
+
   /** scrollX: world camera x. dt in seconds (for cloud drift). */
   update(scrollX: number, dt: number): void {
     this.drift += dt * 12;
     this.clouds.tilePositionX = scrollX * 0.05 + this.drift;
     this.hills.tilePositionX = scrollX * 0.15;
     this.skyline.tilePositionX = scrollX * 0.25;
-    this.city.tilePositionX = scrollX * 0.4;
+    this.cityOff = scrollX * 0.4;
+    this.city.tilePositionX = this.cityOff;
     this.trees.tilePositionX = scrollX * 0.85;
     if (this.street) this.street.tilePositionX = scrollX;
   }
