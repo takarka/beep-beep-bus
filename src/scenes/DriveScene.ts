@@ -1408,7 +1408,6 @@ export class DriveScene extends Phaser.Scene {
       for (const m of this.manholes) {
         if (!(prevX + off < m.x && this.bus.x + off >= m.x)) continue;
         audio.manhole(power);
-        this.bus.jolt(0.12 + 0.3 * power); // the bus bumps and rocks a little
         // the loose cover jumps up and rattles back into its seat
         this.tweens.killTweensOf(m.g);
         m.g.y = 0;
