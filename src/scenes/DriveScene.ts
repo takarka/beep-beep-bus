@@ -228,7 +228,7 @@ export class DriveScene extends Phaser.Scene {
   /** Speed bumps the bus has already driven over. */
   private bumpsDone = new Set<number>();
   /** World x of the sewer covers in the road: each wheel that rolls over one clanks. */
-  private manholeXs: number[] = [];
+  private manholes: Array<{ x: number; g: G }> = [];
   private childrenDone = new Set<number>();
   private childrenHinted = new Set<number>();
   /** Seconds the bus is still shaken after hitting somebody (no gas). */
@@ -284,7 +284,7 @@ export class DriveScene extends Phaser.Scene {
     this.stun = 0;
     this.crashCooldown = 0;
     this.bumpsDone = new Set<number>();
-    this.manholeXs = [];
+    this.manholes = [];
     this.childrenDone = new Set<number>();
     this.childrenHinted = new Set<number>();
     const status = loadBusStatus();
@@ -551,8 +551,8 @@ export class DriveScene extends Phaser.Scene {
 
   /** A round cast-iron sewer cover seen at an angle: rim, grid of ridges and a glint. */
   private drawManhole(x: number, y: number, night: boolean): void {
-    this.manholeXs.push(x);
     const g = this.add.graphics().setDepth(-4);
+    this.manholes.push({ x, g });
     const w = 78;
     const h = 24;
     const metal = night ? 0x2a2c35 : 0x4a4d57;
@@ -1405,8 +1405,14 @@ export class DriveScene extends Phaser.Scene {
     const power = Math.min(1, this.v / this.level.maxSpeed);
     for (const wx of this.bus.layout.wheelXs) {
       const off = wx * this.bus.scaleX;
-      for (const mx of this.manholeXs) {
-        if (prevX + off < mx && this.bus.x + off >= mx) audio.manhole(power);
+      for (const m of this.manholes) {
+        if (!(prevX + off < m.x && this.bus.x + off >= m.x)) continue;
+        audio.manhole(power);
+        this.bus.jolt(0.12 + 0.3 * power); // the bus bumps and rocks a little
+        // the loose cover jumps up and rattles back into its seat
+        this.tweens.killTweensOf(m.g);
+        m.g.y = 0;
+        this.tweens.add({ targets: m.g, y: -(5 + 7 * power), duration: 70, yoyo: true, repeat: 2, ease: 'Quad.easeOut', onComplete: () => (m.g.y = 0) });
       }
     }
   }
