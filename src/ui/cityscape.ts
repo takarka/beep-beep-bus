@@ -333,7 +333,7 @@ export const cityDoors = (key: string): readonly CityDoor[] => DOORS.get(key) ??
 /** A wooden door with a light frame, a step and a handle. Uses no random numbers, so the buildings stay as they were. */
 function drawDoor(c: Ctx, cx: number): CityDoor {
   const { g, p, night } = c;
-  const door: CityDoor = { x: cx, w: 26, h: 52 };
+  const door: CityDoor = { x: cx, w: 28, h: 58 };
   const x0 = cx - door.w / 2;
   const top = DOOR_FOOT - door.h;
   g.fillStyle(night ? 0x8a8fa6 : 0xf4efe6, 1);

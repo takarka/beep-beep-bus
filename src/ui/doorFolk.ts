@@ -10,7 +10,7 @@ import { PASSENGER_VARIANTS, WALK_FRAMES, type Backdrop } from './textures';
  * and walks away, or somebody walks up to the door and goes in. The door lights up while it is open.
  */
 
-const SCALE = 0.34;
+const SCALE = 0.4; // the same size as the other far-away walkers
 const DEPTH = -6.85; // in front of the buildings, behind the trees
 const SPEED = 42;
 
