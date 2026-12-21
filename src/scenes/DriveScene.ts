@@ -528,7 +528,7 @@ export class DriveScene extends Phaser.Scene {
 
   private drawLamps(rt: LightRt): void {
     const x = rt.data.lineX;
-    drawSignalPost(rt.lamps, x + 200, STREET_Y + 44, 120, 1.5, rt.model.state, rt.night);
+    drawSignalPost(rt.lamps, x + 200, STREET_Y + 44, 120, 2.5, rt.model.state, rt.night);
   }
 
   /** A few sewer covers in the road, in the gaps away from stops, lights, bumps, crossings, stations and bridges. Pure decoration. */
