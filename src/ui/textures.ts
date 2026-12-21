@@ -3,7 +3,7 @@ import { C, GAME_W, luminance, mix, shade } from '../config';
 import { mulberry32, pick, randInt } from '../core/rng';
 import { envKey, paletteFor, type Env, type Palette } from '../core/world';
 import { LANE_Y } from '../traffic/lanes';
-import { CITY_H, CITY_W, DOOR_FOOT, SKYLINE_H, cityDoors, makeCity, makeSkyline, type CityDoor } from './cityscape';
+import { CITY_H, CITY_W, DOOR_FOOT, SKYLINE_H, cityDoors, cityMosques, makeCity, makeSkyline, type CityDoor } from './cityscape';
 import { drawPavement } from './pavement';
 
 /**
@@ -996,6 +996,18 @@ export class Backdrop {
   /** The doors of the buildings: `id` is the same for the same door all the time, `x` is where its centre is on the screen now. */
   doors(): Array<{ id: number; x: number; door: CityDoor }> {
     return cityDoors(this.cityKey).map((door, id) => ({ id, door, x: (((door.x - this.cityOff) % CITY_W) + CITY_W) % CITY_W }));
+  }
+
+  /** Where the mosques of the city are on the screen now (rectangles; one that crosses the edge of the picture shows up twice). */
+  mosques(): Phaser.Geom.Rectangle[] {
+    const top = STREET_Y + 10 - CITY_H;
+    const out: Phaser.Geom.Rectangle[] = [];
+    for (const m of cityMosques(this.cityKey)) {
+      const x = (((m.x - this.cityOff) % CITY_W) + CITY_W) % CITY_W;
+      out.push(new Phaser.Geom.Rectangle(x, top + m.top, m.w, CITY_H - m.top));
+      if (x + m.w > CITY_W) out.push(new Phaser.Geom.Rectangle(x - CITY_W, top + m.top, m.w, CITY_H - m.top));
+    }
+    return out;
   }
 
   /** Screen y of the foot of the doors (where people stand in front of them). */

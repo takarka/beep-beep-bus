@@ -14,6 +14,16 @@ export const CITY_W = 2048;
 export const CITY_H = 340;
 export const SKYLINE_H = 260;
 
+/** The place a mosque takes in the city picture: its left edge, width and the top of its minarets. It reaches down to the ground. */
+export interface MosqueRect {
+  x: number;
+  w: number;
+  top: number;
+}
+const MOSQUES = new Map<string, MosqueRect[]>();
+/** Where the mosques are in the city texture `key`. */
+export const cityMosques = (key: string): readonly MosqueRect[] => MOSQUES.get(key) ?? [];
+
 type G = Phaser.GameObjects.Graphics;
 type Kind = 'block' | 'tower' | 'house' | 'domed' | 'stepped';
 
@@ -24,6 +34,8 @@ interface Ctx {
   env: Env;
   night: boolean;
   snow: number;
+  /** Mosques drawn so far (in texture coordinates): nobody throws snowballs at them. */
+  mosques: MosqueRect[];
 }
 
 const WEIGHTS: Record<string, Array<[Kind, number]>> = {
@@ -253,6 +265,7 @@ function domed(c: Ctx, x: number, w: number, bottom: number): void {
   const bx = x + (w - bw) / 2;
   const h = randInt(rng, 100, 130);
   const top = bottom - h;
+  c.mosques.push({ x: bx, w: bw, top: top - 90 }); // up to the tips of the minarets
   const col = pick(rng, c.night ? p.buildings : [0xf6ecd3, 0xe8d6a0, 0xf2e3c8]);
   const dome = c.night ? 0x4a7a8a : 0x2ec4b6;
   g.fillStyle(col, 1);
@@ -360,7 +373,7 @@ export function makeCity(scene: Phaser.Scene, env: Env, p: Palette, key: string)
   const g = make(scene);
   const rng = mulberry32(42 + (env.city === 'almaty' ? 1 : env.city === 'shymkent' ? 2 : env.city === 'astana' ? 3 : 0));
   const night = env.time === 'night';
-  const c: Ctx = { g, rng, p, env, night, snow: night ? 0x9aa6c4 : 0xf4f8fb };
+  const c: Ctx = { g, rng, p, env, night, snow: night ? 0x9aa6c4 : 0xf4f8fb, mosques: [] };
   let x = 0;
   let last: Kind | null = null;
   const doors: CityDoor[] = [];
@@ -376,6 +389,7 @@ export function makeCity(scene: Phaser.Scene, env: Env, p: Palette, key: string)
     x += w;
   }
   DOORS.set(key, doors);
+  MOSQUES.set(key, c.mosques);
   g.generateTexture(key, CITY_W, CITY_H);
   g.destroy();
 }
@@ -509,7 +523,7 @@ function makeParkScape(scene: Phaser.Scene, env: Env, p: Palette, key: string): 
   const g = make(scene);
   const rng = mulberry32(77);
   const night = env.time === 'night';
-  const c: Ctx = { g, rng, p, env, night, snow: night ? 0x9aa6c4 : 0xf4f8fb };
+  const c: Ctx = { g, rng, p, env, night, snow: night ? 0x9aa6c4 : 0xf4f8fb, mosques: [] };
   // rolling green hills at the back
   g.fillStyle(shade(p.hillNear, night ? -0.1 : 0.12), 1);
   const pts: Phaser.Math.Vector2[] = [new Phaser.Math.Vector2(0, CITY_H)];
@@ -535,6 +549,7 @@ function makeParkScape(scene: Phaser.Scene, env: Env, p: Palette, key: string): 
     g.fillEllipse(bx, CITY_H - 12, 56, 28);
     g.strokeEllipse(bx, CITY_H - 12, 56, 28);
   }
+  MOSQUES.set(key, c.mosques);
   g.generateTexture(key, CITY_W, CITY_H);
   g.destroy();
 }
@@ -544,7 +559,7 @@ function makeRiverScape(scene: Phaser.Scene, env: Env, p: Palette, key: string):
   const g = make(scene);
   const rng = mulberry32(88);
   const night = env.time === 'night';
-  const c: Ctx = { g, rng, p, env, night, snow: night ? 0x9aa6c4 : 0xf4f8fb };
+  const c: Ctx = { g, rng, p, env, night, snow: night ? 0x9aa6c4 : 0xf4f8fb, mosques: [] };
   const water = night ? 0x2a4a78 : WINTER(env) ? 0xc3dbe8 : 0x4eaee0;
   const bank = 250;
   // buildings of the far bank, standing on the embankment wall
@@ -591,6 +606,7 @@ function makeRiverScape(scene: Phaser.Scene, env: Env, p: Palette, key: string):
     g.fillStyle(0xfff3b0, 0.35);
     for (let k = 0; k < 40; k++) g.fillRect(rng() * CITY_W, bank + 18 + rng() * (CITY_H - bank - 24), 3 + rng() * 6, 2);
   }
+  MOSQUES.set(key, c.mosques);
   g.generateTexture(key, CITY_W, CITY_H);
   g.destroy();
 }

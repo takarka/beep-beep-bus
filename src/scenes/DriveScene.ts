@@ -1138,7 +1138,11 @@ export class DriveScene extends Phaser.Scene {
       },
     );
     this.input.on('pointerdown', (p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
-      if (over.length === 0 && !this.time.paused) this.snowballs?.throwAt(p.worldX, p.worldY);
+      if (over.length === 0 && !this.time.paused) {
+        // no snowballs at a mosque: the tap does nothing but a small cross
+        if (this.onMosque(p.x, p.y, p.worldX, p.worldY)) floatText(this, p.worldX, p.worldY, 'X', C.red, 40);
+        else this.snowballs?.throwAt(p.worldX, p.worldY);
+      }
     });
     this.events.once('shutdown', () => {
       this.input.off('pointerdown');
@@ -1147,6 +1151,15 @@ export class DriveScene extends Phaser.Scene {
       this.screenSnow?.destroy();
       this.screenSnow = null;
     });
+  }
+
+  /** Is this spot (on the screen / in the world) on a mosque: one of the buildings behind the street, or the mosque at the finish? */
+  private onMosque(sx: number, sy: number, wx: number, wy: number): boolean {
+    const pad = 10;
+    if (this.backdrop.mosques().some((r) => Phaser.Geom.Rectangle.Inflate(Phaser.Geom.Rectangle.Clone(r), pad, pad).contains(sx, sy))) return true;
+    if (landmarkForLevel(this.level.level) !== 'mosque' || !Number.isFinite(this.level.finishX)) return false;
+    const cx = this.level.finishX + 260; // the landmark: see createFinish
+    return wx > cx - 250 - pad && wx < cx + 250 + pad && wy > STREET_Y + 44 - 300 - pad && wy < STREET_Y + 44 + pad;
   }
 
   private createControls(): void {
